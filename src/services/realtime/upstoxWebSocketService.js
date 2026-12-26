@@ -45,6 +45,14 @@ export async function createUpstoxWebSocket({ instrumentKeys = [], mode = "ltpc"
     changeMode(keys, targetMode) {
       if (socket.readyState === WebSocket.OPEN && MODES.has(targetMode)) socket.send(new TextEncoder().encode(JSON.stringify({ guid: crypto.randomUUID(), method: "change_mode", data: { mode: targetMode, instrumentKeys: keys } })));
     },
-    disconnect() { socket.close(); },
+    disconnect() {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close(1000, "client_disconnect");
+      }
+    },
   };
 }

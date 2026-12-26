@@ -26,7 +26,7 @@ Deno.serve(async (request) => {
     const admin = adminClient();
     if (action === "start") {
       const redirectUri = normalizeRedirectUri(body?.redirectUri || configuredRedirectUri()); const state = `${crypto.randomUUID()}-${crypto.randomUUID()}`; const stateHash = await sha256(state);
-      const { error } = await admin.from("broker_connections").upsert({ user_id: user.id, provider: "upstox", status: "authorizing", metadata: { redirect_uri: redirectUri, state_hash: stateHash } }, { onConflict: "user_id,provider" });
+      const { error } = await admin.from("broker_connections").upsert({ user_id: user.id, provider: "upstox", status: "authorizing", metadata: { redirect_uri: redirectUri, state_hash: stateHash, state_created_at: new Date().toISOString() } }, { onConflict: "user_id,provider" });
       if (error) throw error;
       const url = new URL(`${UPSTOX_BASE()}/v2/login/authorization/dialog`); url.searchParams.set("response_type", "code"); url.searchParams.set("client_id", clientId); url.searchParams.set("redirect_uri", redirectUri); url.searchParams.set("state", state);
       return json({ authorizationUrl: url.toString() }, 200, request);
@@ -34,7 +34,9 @@ Deno.serve(async (request) => {
     if (action === "callback") {
       const { code, state } = body || {}; const redirectUri = normalizeRedirectUri(body?.redirectUri || configuredRedirectUri()); if (!code || !state) throw new Error("code and state are required.");
       const { data: connection, error: connectionError } = await admin.from("broker_connections").select("id,metadata").eq("user_id", user.id).eq("provider", "upstox").maybeSingle(); if (connectionError) throw connectionError;
-      if (!connection?.metadata?.state_hash || connection.metadata.state_hash !== await sha256(state)) throw new Error("Invalid OAuth state."); if (connection.metadata.redirect_uri && connection.metadata.redirect_uri !== redirectUri) throw new Error("OAuth redirect URI mismatch.");
+      if (!connection?.metadata?.state_hash || connection.metadata.state_hash !== await sha256(state)) throw new Error("Invalid OAuth state.");
+      if (connection.metadata.state_created_at && Date.now() - Date.parse(connection.metadata.state_created_at) > 15 * 60 * 1000) throw new Error("OAuth session expired. Please restart Upstox authorization.");
+      if (connection.metadata.redirect_uri && connection.metadata.redirect_uri !== redirectUri) throw new Error("OAuth redirect URI mismatch.");
       const payload = await tokenExchange(new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }));
       const ciphertext = await encryptToken(payload.access_token); const expiresAt = indiaExpiry();
       const { error } = await admin.from("broker_connections").upsert({ user_id: user.id, provider: "upstox", status: "connected", account_id: payload.user_id || null, scopes: Array.isArray(payload.scopes) ? payload.scopes : (payload.exchanges || []), metadata: { user_name: payload.user_name || null, token_type: payload.token_type || "Bearer" }, upstox_access_token_ciphertext: ciphertext, access_token_expires_at: expiresAt, last_synced_at: new Date().toISOString() }, { onConflict: "user_id,provider" });

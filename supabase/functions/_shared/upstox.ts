@@ -35,10 +35,18 @@ export function json(body: unknown, status = 200, request?: Request) {
 
 export async function requireUser(request: Request) {
   const auth = request.headers.get("Authorization");
-  if (!auth?.startsWith("Bearer ")) throw new Error("Authentication required.");
+  if (!auth?.startsWith("Bearer ")) {
+    const err = new Error("Authentication required.");
+    (err as Error & { status?: number }).status = 401;
+    throw err;
+  }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
   const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) throw new Error("Invalid Supabase session.");
+  if (error || !data.user) {
+    const err = new Error("Invalid Supabase session.");
+    (err as Error & { status?: number }).status = 401;
+    throw err;
+  }
   return data.user;
 }
 
@@ -78,9 +86,19 @@ export async function getUpstoxToken(userId: string) {
   // Preferred production path: use the encrypted per-user OAuth token stored in broker_connections.
   if (data?.upstox_access_token_ciphertext) {
     if (data.access_token_expires_at && Date.parse(data.access_token_expires_at) <= Date.now()) {
-      throw new Error("Upstox access token has expired. Reconnect Upstox.");
+      const err = new Error("Upstox access token has expired. Reconnect Upstox.");
+      (err as Error & { status?: number; providerCode?: string }).status = 401;
+      (err as Error & { status?: number; providerCode?: string }).providerCode = "UPSTOX_RECONNECT_REQUIRED";
+      throw err;
     }
-    return decryptToken(data.upstox_access_token_ciphertext);
+    try {
+      return await decryptToken(data.upstox_access_token_ciphertext);
+    } catch {
+      const err = new Error("Stored Upstox token could not be decrypted. Reconnect Upstox.");
+      (err as Error & { status?: number; providerCode?: string }).status = 401;
+      (err as Error & { status?: number; providerCode?: string }).providerCode = "UPSTOX_RECONNECT_REQUIRED";
+      throw err;
+    }
   }
 
   // Batch 4.5 single-account/demo fallback. This lets the server use the
@@ -90,11 +108,30 @@ export async function getUpstoxToken(userId: string) {
   const allowFallback = Deno.env.get("UPSTOX_ALLOW_GLOBAL_TOKEN_FALLBACK") !== "false";
   if (allowFallback && globalToken) return globalToken;
 
-  throw new Error("Upstox is not connected for this account.");
+  const err = new Error("Upstox is not connected for this account.");
+  (err as Error & { status?: number; providerCode?: string }).status = 401;
+  (err as Error & { status?: number; providerCode?: string }).providerCode = "UPSTOX_NOT_CONNECTED";
+  throw err;
 }
 
 export async function getUpstoxReadOnlyToken(userId: string) {
   return getUpstoxToken(userId);
+}
+
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+const REQUEST_TIMEOUT_MS = 12000;
+const MAX_RETRIES = 2;
+
+function redactMessage(msg: string) {
+  return String(msg || "Upstox request failed.").replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]");
+}
+
+function retryDelayMs(attempt: number, retryAfterHeader: string | null) {
+  const retrySec = Number(retryAfterHeader);
+  if (Number.isFinite(retrySec) && retrySec > 0) return Math.min(10000, retrySec * 1000);
+  const base = 350 * (2 ** attempt);
+  const jitter = Math.floor(Math.random() * 200);
+  return Math.min(5000, base + jitter);
 }
 
 export async function upstoxFetch(token: string, path: string, init: RequestInit = {}) {
@@ -102,14 +139,42 @@ export async function upstoxFetch(token: string, path: string, init: RequestInit
   headers.set("Accept", "application/json");
   headers.set("Authorization", `Bearer ${token}`);
   const baseUrl = (Deno.env.get("UPSTOX_API_BASE_URL") || "https://api.upstox.com").replace(/\/$/, "");
-  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const providerError = payload?.errors?.[0];
-    const error = new Error(providerError?.message || payload?.message || `Upstox request failed (${response.status}).`);
-    (error as Error & { status?: number; providerCode?: string }).status = response.status;
-    (error as Error & { status?: number; providerCode?: string }).providerCode = providerError?.errorCode || payload?.error_code;
-    throw error;
+  const url = `${baseUrl}${path}`;
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { ...init, headers, signal: controller.signal });
+      const payload = await response.json().catch(() => ({}));
+      if (response.ok) return payload;
+
+      if (TRANSIENT_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, response.headers.get("retry-after"))));
+        continue;
+      }
+
+      const providerError = payload?.errors?.[0];
+      const error = new Error(redactMessage(providerError?.message || payload?.message || `Upstox request failed (${response.status}).`));
+      (error as Error & { status?: number; providerCode?: string }).status = response.status;
+      (error as Error & { status?: number; providerCode?: string }).providerCode = providerError?.errorCode || payload?.error_code;
+      throw error;
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === "AbortError";
+      const hasStatus = typeof (err as { status?: number })?.status === "number";
+      if (!hasStatus && attempt < MAX_RETRIES) {
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, null)));
+        continue;
+      }
+      if (isAbort) {
+        const timeoutErr = new Error("Upstox request timed out.");
+        (timeoutErr as Error & { status?: number; providerCode?: string }).status = 504;
+        (timeoutErr as Error & { status?: number; providerCode?: string }).providerCode = "UPSTOX_TIMEOUT";
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return payload;
 }
