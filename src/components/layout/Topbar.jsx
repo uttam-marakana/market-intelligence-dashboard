@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, LogOut, Settings as SettingsIcon } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Settings as SettingsIcon } from "lucide-react";
 import { useNotifications } from "../../hooks/useNotifications";
 import { useAuth } from "../../features/auth";
 import { useNavigate } from "react-router-dom";
@@ -23,7 +23,7 @@ function getInitials(name) {
     .join("") || "U";
 }
 
-export default function Topbar() {
+export default function Topbar({ onMenuClick }) {
   const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
   const menuRef = useRef(null);
@@ -83,10 +83,15 @@ export default function Topbar() {
 
   return (
     <header className="topbar">
-      <span className="workspace-status">
-        <i className="status-dot" />
-        Market workspace
-      </span>
+      <div className="topbar-left">
+        <button type="button" className="mobile-menu-trigger" onClick={onMenuClick} aria-label="Open navigation">
+          <Menu size={17} />
+        </button>
+        <span className="workspace-status">
+          <i className="status-dot" />
+          Market workspace
+        </span>
+      </div>
 
       <div className="topbar-actions">
         <div className="notification-center">
