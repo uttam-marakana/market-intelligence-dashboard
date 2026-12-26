@@ -9,7 +9,7 @@ const TOPICS: Record<string, string[]> = {
 };
 
 function esc(value: string) { return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<!\[CDATA\[/g, "").replace(/\]\]>/g, ""); }
-function tag(xml: string, name: string) { const match = xml.match(new RegExp(`<${name}[^>]*>([\s\S]*?)</${name}>`, "i")); return match ? esc(match[1].trim()) : ""; }
+function tag(xml: string, name: string) { const match = xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i")); return match ? esc(match[1].trim()) : ""; }
 function classify(title: string) { const t = title.toLowerCase(); if (/war|attack|sanction|crisis|emergency|surge|crash/.test(t)) return "High"; if (/rbi|fed|ecb|rate|inflation|cpi|gdp|oil|gold/.test(t)) return "Medium"; return "Medium"; }
 async function fetchFeed(query: string) {
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
