@@ -17,17 +17,21 @@ function signal(c, prev, strategy) {
   if (!prev || c.fastSma == null || c.slowSma == null || c.rsi == null) return null;
 
   if (strategy === "ema8_mtf") {
-    if (c.ema8 == null || prev.ema8 == null || c.htfEma8 == null || c.htfClose == null) return null;
+    if (c.ema8 == null || prev.ema8 == null || c.htfEma8 == null || c.htfClose == null || prev.htfEma8 == null || prev.htfClose == null) return null;
     const htfBullish = c.htfClose > c.htfEma8;
     const htfBearish = c.htfClose < c.htfEma8;
-    if (htfBullish && prev.close <= prev.ema8 && c.close > c.ema8) return "long";
-    if (htfBearish && prev.close >= prev.ema8 && c.close < c.ema8) return "short";
+    const m15CrossUp = prev.close <= prev.ema8 && c.close > c.ema8;
+    const m15CrossDown = prev.close >= prev.ema8 && c.close < c.ema8;
+    const htfFlipUp = prev.htfClose <= prev.htfEma8 && htfBullish && c.close > c.ema8;
+    const htfFlipDown = prev.htfClose >= prev.htfEma8 && htfBearish && c.close < c.ema8;
+    if ((htfBullish && m15CrossUp) || htfFlipUp) return "long";
+    if ((htfBearish && m15CrossDown) || htfFlipDown) return "short";
     return null;
   }
 
   if (strategy === "pullback") {
-    if (c.fastSma > c.slowSma && prev.rsi < 45 && c.rsi >= 45) return "long";
-    if (c.fastSma < c.slowSma && prev.rsi > 55 && c.rsi <= 55) return "short";
+    if (c.fastSma > c.slowSma && prev.rsi < 50 && c.rsi >= 50) return "long";
+    if (c.fastSma < c.slowSma && prev.rsi > 50 && c.rsi <= 50) return "short";
     return null;
   }
 
