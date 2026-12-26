@@ -30,8 +30,8 @@ function signal(c, prev, strategy) {
   }
 
   if (strategy === "pullback") {
-    if (c.fastSma > c.slowSma && prev.rsi < 50 && c.rsi >= 50) return "long";
-    if (c.fastSma < c.slowSma && prev.rsi > 50 && c.rsi <= 50) return "short";
+    if (c.fastSma > c.slowSma && prev.rsi <= 58 && c.rsi > prev.rsi) return "long";
+    if (c.fastSma < c.slowSma && prev.rsi >= 42 && c.rsi < prev.rsi) return "short";
     return null;
   }
 

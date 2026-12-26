@@ -26,7 +26,7 @@ function computeHtfTrend(closes, groupSize = 4, period = 8) {
   });
 }
 
-export function enrichCandles(candles, { fast = 10, slow = 30, rsiPeriod = 14 } = {}) {
+export function enrichCandles(candles, { fast = 8, slow = 21, rsiPeriod = 9 } = {}) {
   const closes = candles.map((c) => c.close);
   const fastSma = sma(closes, fast);
   const slowSma = sma(closes, slow);
