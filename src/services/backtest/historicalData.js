@@ -35,10 +35,9 @@ export function generateDemoCandles({ days = 180, startPrice, seed, symbol = 'NI
 
   if (strategy === 'ema8_mtf') {
     const barsPerDay = 25; // 15m bars per NSE session (09:15 to 15:30)
-    const sessionDays = Math.min(totalDays, 30);
-    for (let d = 0; d < sessionDays; d++) {
+    for (let d = 0; d < totalDays; d++) {
       const day = new Date(start);
-      day.setDate(start.getDate() + (totalDays - sessionDays) + d);
+      day.setDate(start.getDate() + d);
       if ([0, 6].includes(day.getDay())) continue;
       for (let b = 0; b < barsPerDay; b++) {
         const barTime = new Date(day);
@@ -103,18 +102,38 @@ export async function loadHistoricalCandles({
 
   if (mode === 'upstox') {
     if (!instrumentKey) throw new Error(`No Upstox instrument key is configured for ${symbol}. Select Demo history or configure the broker instrument key.`);
-    const end = toDate || new Date().toISOString().slice(0, 10);
+    const endDate = toDate ? new Date(`${toDate}T00:00:00Z`) : new Date();
     const isEma8 = strategy === 'ema8_mtf';
-    const lookbackDays = isEma8 ? Math.min(Number(days || 30), 28) : Number(days || 180);
-    const start = fromDate || new Date(Date.now() - lookbackDays * 86400000).toISOString().slice(0, 10);
-    const candles = await getHistoricalCandles({
-      instrumentKey,
-      unit: isEma8 ? 'minutes' : 'days',
-      interval: isEma8 ? 15 : (Number(interval) || 1),
-      toDate: end,
-      fromDate: start,
-    });
-    const mapped = mapUpstoxCandles(candles);
+    const lookbackDays = Number(days || 180);
+    const startDate = fromDate ? new Date(`${fromDate}T00:00:00Z`) : new Date(endDate.getTime() - lookbackDays * 86400000);
+    let rawCandles = [];
+    if (isEma8) {
+      // Chunk 15m requests into 30-day windows so 90/180/365 sessions all fetch distinct history within Upstox limits.
+      const chunkMs = 30 * 86400000;
+      const windows = [];
+      for (let cursor = endDate.getTime(); cursor > startDate.getTime(); cursor -= chunkMs) {
+        const wEnd = new Date(cursor).toISOString().slice(0, 10);
+        const wStart = new Date(Math.max(startDate.getTime(), cursor - chunkMs)).toISOString().slice(0, 10);
+        windows.push({ wStart, wEnd });
+      }
+      const chunks = await Promise.allSettled(
+        windows.map(({ wStart, wEnd }) =>
+          getHistoricalCandles({ instrumentKey, unit: 'minutes', interval: 15, toDate: wEnd, fromDate: wStart })
+        )
+      );
+      rawCandles = chunks.flatMap((c) => (c.status === 'fulfilled' && Array.isArray(c.value) ? c.value : []));
+    } else {
+      rawCandles = await getHistoricalCandles({
+        instrumentKey,
+        unit: 'days',
+        interval: Number(interval) || 1,
+        toDate: endDate.toISOString().slice(0, 10),
+        fromDate: startDate.toISOString().slice(0, 10),
+      });
+    }
+    const deduped = new Map();
+    for (const row of mapUpstoxCandles(rawCandles)) deduped.set(row.time, row);
+    const mapped = [...deduped.values()].sort((a, b) => new Date(a.time) - new Date(b.time));
     if (mapped.length < 30) throw new Error(`Upstox returned only ${mapped.length} historical candles for ${symbol}; at least 30 are recommended for a meaningful replay.`);
     return mapped;
   }
