@@ -1,0 +1,2 @@
+import {AreaChart,Area,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";import GlassCard from "../ui/glass/GlassCard";
+export default function DrawdownChart({data}){return <GlassCard className="analytics-chart-card" variant="strong"><span className="card-label">RISK</span><h2>Drawdown</h2><div className="chart"><ResponsiveContainer><AreaChart data={data}><XAxis dataKey="date"/><YAxis/><Tooltip/><Area dataKey="drawdown" stroke="var(--negative)" fill="var(--negative-soft)"/></AreaChart></ResponsiveContainer></div></GlassCard>;}

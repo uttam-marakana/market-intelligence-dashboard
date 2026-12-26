@@ -1,0 +1,1 @@
+export default function SettingRow({label,description,children}){return <div className="setting-row"><div><b>{label}</b>{description&&<small>{description}</small>}</div><div>{children}</div></div>;}

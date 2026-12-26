@@ -1,0 +1,1 @@
+export default function SettingsSection({eyebrow,title,description,children}){return <section className="settings-section"><span className="eyebrow">{eyebrow}</span><h2>{title}</h2>{description&&<p>{description}</p>}{children}</section>;}

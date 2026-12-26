@@ -1,0 +1,10 @@
+import { Link } from "react-router-dom";
+import GlassCard from "../ui/glass/GlassCard";
+import { compact } from "../../lib/format";
+
+function money(value) { const number = Number(value); if (!Number.isFinite(number) || number <= 0) return "—"; return `₹${number.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+function normalizedRow(row) { const call = row?.call || {}; const put = row?.put || {}; const callMarket = call?.market_data || call?.marketData || {}; const putMarket = put?.market_data || put?.marketData || {}; return { strike: Number(row?.strike ?? row?.strikePrice ?? row?.strike_price ?? 0), spot: Number(row?.spotPrice ?? row?.underlying_spot_price ?? 0), callOI: Number(row?.callOI ?? callMarket?.oi ?? 0), putOI: Number(row?.putOI ?? putMarket?.oi ?? 0), callPremium: Number(row?.callPremium ?? callMarket?.ltp ?? 0), putPremium: Number(row?.putPremium ?? putMarket?.ltp ?? 0) }; }
+export default function OptionChainPreview({ rows = [] }) {
+  const normalized = rows.map(normalizedRow).filter((row) => row.strike > 0).sort((a,b) => a.strike-b.strike); const spot = normalized.find((r) => r.spot > 0)?.spot || 0; const nearest = normalized.length <= 8 ? normalized : normalized.slice().sort((a,b) => Math.abs(a.strike-spot)-Math.abs(b.strike-spot)).slice(0,8).sort((a,b)=>a.strike-b.strike);
+  return <GlassCard className="option-card" variant="strong"><span className="card-label">OPTION POSITIONING · NIFTY 50</span><div className="option-preview-title"><h2>Nearest 8 strikes</h2><Link to="/option-chain">Open full chain →</Link></div><div className="option-table option-table-premium">{nearest.map((row) => <div className="option-row" key={row.strike}><b>{row.strike.toLocaleString("en-IN")}</b><span>{money(row.callPremium)}</span><span>{money(row.putPremium)}</span><span>{compact(row.callOI)}</span><span>{compact(row.putOI)}</span></div>)}</div><div className="option-legend option-legend-premium"><span>Strike</span><span>CE Premium</span><span>PE Premium</span><span>Call OI</span><span>Put OI</span></div></GlassCard>;
+}

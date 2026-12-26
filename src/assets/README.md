@@ -1,0 +1,1 @@
+Reserved for logos, dashboard texture assets, icons and future screenshot evidence assets.

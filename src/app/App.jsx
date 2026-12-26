@@ -1,0 +1,2 @@
+import{useMemo}from'react';import{BrowserRouter}from'react-router-dom';import{AppProviders}from'./providers/AppProviders';import AppRouter from'./router';import ErrorBoundary from'../components/common/ErrorBoundary';import{validateRuntimeConfig}from'../config/runtimeConfig';
+export default function App(){const warnings=useMemo(()=>validateRuntimeConfig(),[]);return <ErrorBoundary><BrowserRouter><AppProviders><AppRouter/>{warnings.length>0&&<div className="runtime-warning" role="status">{warnings[0]}</div>}</AppProviders></BrowserRouter></ErrorBoundary>}

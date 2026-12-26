@@ -1,0 +1,1 @@
+export default function SettingToggle({checked,onChange}){return <button type="button" className={`toggle ${checked?"active":""}`} aria-checked={checked} onClick={()=>onChange(!checked)}><span/></button>;}

@@ -1,0 +1,2 @@
+import {Laptop,Moon,Sun} from "lucide-react";const opts=[["light","Light",Sun],["dark","Dark",Moon],["system","System",Laptop]];
+export default function ThemeSelector({value,onChange}){return <div className="theme-selector">{opts.map(([v,l,I])=><button key={v} className={value===v?"active":""} onClick={()=>onChange(v)}><I size={13}/>{l}</button>)}</div>;}

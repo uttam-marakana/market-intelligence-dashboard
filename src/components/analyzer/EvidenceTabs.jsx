@@ -1,0 +1,2 @@
+import {BarChart3,Camera} from "lucide-react";
+export default function EvidenceTabs({value,onChange}){return <div className="evidence-tabs"><button className={value==="chart"?"active":""} onClick={()=>onChange("chart")}><BarChart3 size={13}/> Segment Chart</button><button className={value==="chain"?"active":""} onClick={()=>onChange("chain")}><Camera size={13}/> Option Chain</button></div>;}
