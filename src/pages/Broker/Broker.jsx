@@ -33,6 +33,21 @@ export default function Broker() {
 
   useEffect(() => { loadUpstoxStatus(); }, [loadUpstoxStatus]);
 
+  useEffect(() => {
+    function onOAuthMessage(event) {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'upstox-oauth-complete') {
+        if (event.data.ok) {
+          void loadUpstoxStatus();
+        } else if (event.data.error) {
+          setUpstoxError(event.data.error);
+        }
+      }
+    }
+    window.addEventListener('message', onOAuthMessage);
+    return () => window.removeEventListener('message', onOAuthMessage);
+  }, [loadUpstoxStatus]);
+
   async function handleRefresh() {
     await Promise.all([reload(), loadUpstoxStatus()]);
   }

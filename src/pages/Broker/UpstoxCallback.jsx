@@ -13,8 +13,24 @@ export default function UpstoxCallback() {
     const state = params.get("state");
     if (!code || !state) { setMessage("Upstox did not return a valid authorization response."); return undefined; }
     completeUpstoxOAuth({ code, state })
-      .then(() => { if (!active) return; setMessage("Upstox connected successfully. Redirecting…"); setTimeout(() => navigate("/broker", { replace: true }), 500); })
-      .catch((error) => { if (active) setMessage(error.message || "Unable to complete Upstox authorization."); });
+      .then(() => {
+        if (!active) return;
+        setMessage("Upstox connected successfully. Redirecting…");
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ type: "upstox-oauth-complete", ok: true }, window.location.origin);
+          setTimeout(() => window.close(), 400);
+          return;
+        }
+        setTimeout(() => navigate("/broker", { replace: true }), 500);
+      })
+      .catch((error) => {
+        if (!active) return;
+        const msg = error.message || "Unable to complete Upstox authorization.";
+        setMessage(msg);
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ type: "upstox-oauth-complete", ok: false, error: msg }, window.location.origin);
+        }
+      });
     return () => { active = false; };
   }, [navigate]);
   return <main><PageHeader eyebrow="BROKER AUTHORIZATION" title="Upstox callback" description={message} /></main>;
