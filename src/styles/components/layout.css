@@ -350,6 +350,26 @@
 .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .analytics-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
 
+/* Chart indicator toolbar & pattern badges */
+.chart-indicator-bar { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; }
+.indicator-pills, .pattern-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.indicator-group-label { font-size: 9px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-right: 2px; }
+.indicator-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--glass); color: var(--secondary); font-size: 11px; font-weight: 500;
+}
+.indicator-pill i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.indicator-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.pattern-badge {
+  padding: 3px 8px; border-radius: var(--radius-sm); font-size: 10px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface-strong); color: var(--secondary);
+}
+.pattern-badge.bias-bullish { border-color: rgba(22, 199, 132, .35); background: var(--positive-soft); color: var(--positive); }
+.pattern-badge.bias-bearish { border-color: rgba(234, 57, 67, .35); background: var(--negative-soft); color: var(--negative); }
+.pattern-level { font-size: 10px; color: var(--muted); padding: 3px 6px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.sub-indicator-chart { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+
 @media (max-width: 960px) {
   .sidebar { transform: translateX(-100%); box-shadow: 0 16px 48px rgba(0, 0, 0, .45); }
   .sidebar.is-open { transform: translateX(0); }
