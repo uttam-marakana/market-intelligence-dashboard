@@ -1,0 +1,1 @@
+export async function getPerformanceAnalytics(){throw new Error("Analytics repository is not connected in UI phase.");}

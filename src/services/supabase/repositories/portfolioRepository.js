@@ -1,0 +1,5 @@
+import {supabase} from '../client'; import {requireUserId} from './_helpers';
+export async function listPositions(userId,{limit=100}={}){if(!supabase)return[];const id=await requireUserId(userId);const{data,error}=await supabase.from('portfolio_positions').select('*').eq('user_id',id).order('created_at',{ascending:false}).limit(limit);if(error)throw error;return data||[]}
+export async function createPosition(position,userId){if(!supabase)return null;const id=await requireUserId(userId);const{data,error}=await supabase.from('portfolio_positions').insert({...position,user_id:id}).select().single();if(error)throw error;return data}
+export async function updatePosition(id,patch,userId){if(!supabase)return null;const uid=await requireUserId(userId);const{data,error}=await supabase.from('portfolio_positions').update(patch).eq('id',id).eq('user_id',uid).select().single();if(error)throw error;return data}
+export async function deletePosition(id,userId){if(!supabase)return null;const uid=await requireUserId(userId);const{error}=await supabase.from('portfolio_positions').delete().eq('id',id).eq('user_id',uid);if(error)throw error;return true}

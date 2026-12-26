@@ -1,0 +1,3 @@
+const secretKeys=new Set(['authorization','access_token','refresh_token','api_key','apikey','secret','password','token']);
+const sanitize=(v,d=0)=>{if(d>4)return'[truncated]';if(Array.isArray(v))return v.slice(0,20).map(x=>sanitize(x,d+1));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).slice(0,50).map(([k,x])=>[k,secretKeys.has(k.toLowerCase())?'[redacted]':sanitize(x,d+1)]));return v};
+export const appLogger={info:(e,c={})=>{if(import.meta.env.DEV)console.info(`[MarketOS] ${e}`,sanitize(c))},warn:(e,c={})=>console.warn(`[MarketOS] ${e}`,sanitize(c)),error:(e,err,c={})=>console.error(`[MarketOS] ${e}`,sanitize({...c,error:err?.message||String(err)}))};

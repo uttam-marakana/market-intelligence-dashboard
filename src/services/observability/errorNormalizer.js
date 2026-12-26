@@ -1,0 +1,1 @@
+export function normalizeError(error,fallbackMessage='Something went wrong. Please try again.'){if(!error)return{message:fallbackMessage,code:'UNKNOWN',raw:null};return{message:typeof error==='string'?error:error.message||fallbackMessage,code:String(error.code||error.status||error.name||'UNKNOWN'),raw:error};}
