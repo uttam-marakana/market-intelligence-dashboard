@@ -11,11 +11,22 @@ import { getExpiredExpiries, getExpiredOptionContracts, getExpiredFutureContract
 import '../../styles/components/backtest.css';
 
 const fallbackStocks = ['RELIANCE','TCS','HDFCBANK','INFY','ICICIBANK','SBIN','ITC','LT'];
-const indexOptions = INDEX_INSTRUMENTS.map((x) => ({ symbol: x.displaySymbol, name: x.displaySymbol, type: 'index', lotSize: x.lotSize }));
+const DEFAULT_INDEX_KEYS = {
+  'NIFTY 50': 'NSE_INDEX|Nifty 50',
+  'BANK NIFTY': 'NSE_INDEX|Nifty Bank',
+  SENSEX: 'BSE_INDEX|SENSEX',
+};
+const indexOptions = INDEX_INSTRUMENTS.map((x) => ({
+  symbol: x.displaySymbol,
+  name: x.displaySymbol,
+  type: 'index',
+  lotSize: x.lotSize,
+  instrumentKey: x.instrumentKey || DEFAULT_INDEX_KEYS[x.displaySymbol] || null,
+}));
 
 export default function Backtest() {
   const [stocks, setStocks] = useState(fallbackStocks.map((symbol) => ({ symbol, name: symbol, type: 'equity', lotSize: 1 })));
-  const [config, setConfig] = useState({ instrument: 'NIFTY 50', instrumentType: 'index', instrumentKey: null, days: 180, initialCapital: 20000, riskPerTrade: 1000, rr: 2, strategy: 'trend', quantityMode: 'risk', dataMode: 'demo', expiredContractType: 'FUT', expiredExpiry: '', expiredInstrumentKey: '', expiredInterval: 'day' });
+  const [config, setConfig] = useState({ instrument: 'NIFTY 50', instrumentType: 'index', instrumentKey: indexOptions[0]?.instrumentKey || 'NSE_INDEX|Nifty 50', days: 180, initialCapital: 20000, riskPerTrade: 1000, rr: 2, strategy: 'trend', quantityMode: 'risk', dataMode: 'demo', expiredContractType: 'FUT', expiredExpiry: '', expiredInstrumentKey: '', expiredInterval: 'day' });
   const [expiredExpiries, setExpiredExpiries] = useState([]);
   const [expiredContracts, setExpiredContracts] = useState([]);
   const [expiredLoading, setExpiredLoading] = useState(false);
