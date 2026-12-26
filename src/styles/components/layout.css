@@ -370,6 +370,27 @@
 .pattern-level { font-size: 10px; color: var(--muted); padding: 3px 6px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
 .sub-indicator-chart { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 
+/* Batch 4.10 Derivatives Lab */
+.derivatives-lab-card { margin-top: 16px; padding: 18px; }
+.derivatives-lab-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.derivatives-lab-head h2 { margin: 4px 0 0; font-size: 18px; }
+.payoff-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.3fr); gap: 16px; align-items: start; }
+.payoff-controls { display: flex; flex-direction: column; gap: 12px; }
+.payoff-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.payoff-legs { display: flex; flex-direction: column; gap: 8px; }
+.payoff-leg-row { display: grid; grid-template-columns: 74px 62px 92px 62px 1fr 32px; gap: 6px; align-items: center; font-size: 12px; }
+.payoff-leg-row select, .payoff-leg-row input { height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+.payoff-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.payoff-summary div { display: flex; flex-direction: column; gap: 3px; }
+.payoff-summary span { font-size: 9px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.payoff-summary strong { font-size: 13px; }
+.payoff-chart-wrap { min-height: 220px; width: 100%; }
+
+@media (max-width: 960px) {
+  .payoff-grid { grid-template-columns: 1fr; }
+  .payoff-leg-row { grid-template-columns: repeat(3, 1fr); }
+}
+
 @media (max-width: 960px) {
   .sidebar { transform: translateX(-100%); box-shadow: 0 16px 48px rgba(0, 0, 0, .45); }
   .sidebar.is-open { transform: translateX(0); }
