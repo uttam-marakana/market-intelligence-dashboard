@@ -1,0 +1,31 @@
+name: Production Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_MARKET_DATA_MODE: live
+      VITE_MARKET_DATA_PROVIDER: upstox
+      VITE_MARKET_POLL_INTERVAL_MS: 5000
+      VITE_BROKER_MODE: paper
+      VITE_BROKER_PROVIDER: upstox
+      VITE_ENABLE_LIVE_EXECUTION: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: node scripts/validate-production-env.mjs
+      - run: npm run build
+      - run: test -f dist/index.html
