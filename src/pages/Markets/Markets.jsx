@@ -14,6 +14,7 @@ import { list as listInstruments } from "../../services/supabase/repositories/in
 import { startUpstoxOAuth } from "../../services/upstox/upstoxAuth";
 import InstrumentDetail from "../../components/markets/InstrumentDetail";
 import MarketPulse from "../../components/markets/MarketPulse";
+import { useActiveMarketContext } from "../../hooks/useActiveMarketContext";
 
 function toMarketCard(item, instrumentMap = {}) {
   const metadata = instrumentMap[item.instrumentKey] || {};
@@ -33,6 +34,7 @@ export default function Markets() {
   const [liveRows, setLiveRows] = useState([]);
   const [liveInstrumentMap, setLiveInstrumentMap] = useState({});
   const [selectedInstrument, setSelectedInstrument] = useState(null);
+  const { updateMarketContext } = useActiveMarketContext();
   const { snapshot: initialSnapshot, mode, loading, error, reload } = useMarketData();
   const envKeys = useMemo(() => (import.meta.env.VITE_MARKET_INSTRUMENT_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean), []);
   // The home/Markets panel is a NIFTY 50 option-chain view. In live mode,
@@ -141,7 +143,7 @@ export default function Markets() {
       )}
 
       <div className="market-grid">
-        {matches.map((item) => <MarketCard key={item.symbol} item={item} onClick={() => setSelectedInstrument(item)} />)}
+        {matches.map((item) => <MarketCard key={item.symbol} item={item} onClick={() => { setSelectedInstrument(item); updateMarketContext({ symbol: item.symbol, instrumentKey: item.instrumentKey || "" }); }} />)}
         {!matches.length && <div className="market-empty">No instruments match “{query}”.</div>}
       </div>
 

@@ -12,6 +12,7 @@ import { loadSettings, saveSettings, clearSettings } from "../../services/settin
 import { useTheme } from "../../hooks/useTheme";
 import { useProfile } from "../../hooks/useProfile";
 import { useUserSettings } from "../../hooks/useUserSettings";
+import { useActiveMarketContext } from "../../hooks/useActiveMarketContext";
 import { isSupabaseConfigured } from "../../services/supabase/client";
 
 const tabs = [
@@ -23,6 +24,7 @@ const tabs = [
 
 export default function Settings() {
   const theme = useTheme();
+  const activeMarket = useActiveMarketContext();
   const location = useLocation();
   const navigate = useNavigate();
   const [s, setS] = useState(() => loadSettings(defaultSettings));
@@ -287,6 +289,22 @@ export default function Settings() {
                     <SettingToggle checked={s[key]} onChange={(value) => updateSetting(key, value)} />
                   </SettingRow>
                 ))}
+              </GlassCard>
+            </SettingsSection>
+          </section>
+
+          <section className="settings-anchor">
+            <SettingsSection eyebrow="DIAGNOSTICS" title="System & workspace status">
+              <GlassCard variant="strong">
+                <SettingRow label="Active market context">
+                  <span className="muted">{activeMarket.symbol} · {activeMarket.timeframe || "5m"} · {activeMarket.expiry || "current_week"}</span>
+                </SettingRow>
+                <SettingRow label="Execution safety">
+                  <span className="muted">Paper mode only (live execution disabled)</span>
+                </SettingRow>
+                <SettingRow label="Supabase backend">
+                  <span className="muted">{isSupabaseConfigured ? "Configured" : "Local / Demo"}</span>
+                </SettingRow>
               </GlassCard>
             </SettingsSection>
           </section>
