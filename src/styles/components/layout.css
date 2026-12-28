@@ -298,6 +298,21 @@
 .account-menu-error { margin: 7px 10px 4px; color: var(--negative); font-size: 10px; line-height: 1.45; }
 
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
+.theme-toggle-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.theme-toggle-trigger:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-strong); }
 .notification-center { position: relative; }
 .notification-trigger {
   position: relative;

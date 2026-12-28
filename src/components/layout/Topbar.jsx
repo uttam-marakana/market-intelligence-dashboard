@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, LogOut, Menu, Settings as SettingsIcon } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { useNotifications } from "../../hooks/useNotifications";
 import { useAuth } from "../../features/auth";
+import { useTheme } from "../../hooks/useTheme";
 import { useNavigate } from "react-router-dom";
 
 function getDisplayName(user, profile) {
@@ -32,6 +33,14 @@ export default function Topbar({ onMenuClick }) {
   const [logoutError, setLogoutError] = useState("");
   const { notifications, unreadCount, markRead } = useNotifications();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
+  const isLight =
+    theme === "light" ||
+    (theme === "system" && typeof window !== "undefined" && !window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+  function toggleTheme() {
+    setTheme(isLight ? "dark" : "light");
+  }
 
   const displayName = getDisplayName(user, profile);
   const email = user?.email || "";
@@ -94,6 +103,16 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="topbar-actions">
+        <button
+          type="button"
+          className="theme-toggle-trigger"
+          onClick={toggleTheme}
+          aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
+          title={isLight ? "Switch to dark mode" : "Switch to light mode"}
+        >
+          {isLight ? <Moon size={15} /> : <Sun size={15} />}
+          <span>{isLight ? "Dark" : "Light"}</span>
+        </button>
         <div className="notification-center">
           <button type="button" className="notification-trigger" onClick={() => setNotificationsOpen((v) => !v)} aria-label="Open notifications">
             <Bell size={16} />
