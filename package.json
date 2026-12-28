@@ -8,8 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/core.test.mjs",
+    "audit:security": "node scripts/security-audit.mjs",
     "preflight:production": "node scripts/validate-production-env.mjs",
-    "build:production": "npm run preflight:production && npm test && npm run build"
+    "build:production": "npm run preflight:production && npm test && npm run build && npm run audit:security"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

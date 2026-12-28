@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { normalizeLtpResponse } from '../src/services/market/normalizers/upstoxNormalizer.js';
+import { normalizeLtpResponse, normalizeOhlcResponse, normalizeOptionChainResponse } from '../src/services/market/normalizers/upstoxNormalizer.js';
 import { runBacktest } from '../src/services/backtest/backtestEngine.js';
 import { calculateStrategyPayoff } from '../src/services/intelligence/derivativesPayoff.js';
 import { calculatePortfolioMetrics, calculatePortfolioScenarios } from '../src/services/portfolio/portfolioEngine.js';
 import { buildCopilotContext } from '../src/services/copilot/copilotContext.js';
+import { calculatePositionSize, validateTradePlan, scoreTradeQuality } from '../src/services/risk/riskEngine.js';
+import { createCorrelationId, sanitizeLogPayload } from '../src/services/observability/appLogger.js';
 
 function makeCandles(days, barsPerDay = 1) {
   const out = [];
@@ -117,4 +119,103 @@ test('copilotContext stays valid JSON under MAX_CHARS when history is large', ()
   const parsed = JSON.parse(serialized);
   assert.equal(parsed.question, 'IPO list');
   assert.equal(parsed.scenario.confidence, 72);
+});
+
+test('riskEngine sizes positions and blocks plans violating R:R or risk limits', () => {
+  const sized = calculatePositionSize({
+    capital: 100000,
+    riskPerTrade: 2000,
+    entry: 200,
+    stop: 190,
+    lotSize: 65,
+  });
+  assert.equal(sized.valid, true);
+  assert.equal(sized.quantity, 195);
+  assert.equal(sized.lots, 3);
+  assert.equal(sized.riskAmount, 1950);
+
+  const allowed = validateTradePlan({
+    direction: 'long',
+    entry: 200,
+    stop: 190,
+    target: 225,
+    quantity: 195,
+    maxRiskAmount: 2000,
+    minRR: 1.5,
+  });
+  assert.equal(allowed.valid, true);
+  assert.equal(allowed.rr, 2.5);
+
+  const blocked = validateTradePlan({
+    direction: 'long',
+    entry: 200,
+    stop: 190,
+    target: 205,
+    quantity: 300,
+    maxRiskAmount: 2000,
+    minRR: 1.5,
+  });
+  assert.equal(blocked.valid, false);
+  assert.ok(blocked.errors.some((e) => e.includes('Risk/reward')));
+  assert.ok(blocked.errors.some((e) => e.includes('exceeds your configured limit')));
+
+  const score = scoreTradeQuality({ rr: 2.5, risk: 1950, riskBudget: 2000, scenarioConfidence: 80, evidenceCount: 4, invalidationDefined: true });
+  assert.ok(score >= 80);
+});
+
+test('upstoxNormalizer normalizes OHLC and option chain responses safely', () => {
+  const ohlc = normalizeOhlcResponse({
+    data: {
+      'NSE_INDEX:Nifty 50': {
+        live_ohlc: { open: 25200, high: 25400, low: 25180, close: 25350, volume: 1000 },
+        prev_ohlc: { close: 25300 },
+      },
+    },
+  });
+  assert.equal(ohlc.length, 1);
+  assert.equal(ohlc[0].providerSymbol, 'NSE_INDEX:Nifty 50');
+  assert.equal(ohlc[0].high, 25400);
+  assert.equal(ohlc[0].previousClose, 25300);
+
+  const chain = normalizeOptionChainResponse({
+    data: [
+      {
+        strike_price: 25300,
+        underlying_spot_price: 25350,
+        expiry: '2026-12-31',
+        call_options: {
+          instrument_key: 'NSE_FO|12345',
+          market_data: { ltp: 180, oi: 500000, prev_oi: 400000, volume: 120000 },
+          option_greeks: { delta: 0.55, iv: 14.2 },
+        },
+        put_options: {
+          instrument_key: 'NSE_FO|12346',
+          market_data: { ltp: 120, oi: 600000, prev_oi: 500000, volume: 110000 },
+          option_greeks: { delta: -0.45, iv: 14.8 },
+        },
+      },
+    ],
+  });
+  assert.equal(chain.length, 1);
+  assert.equal(chain[0].strike, 25300);
+  assert.equal(chain[0].callOI, 500000);
+  assert.equal(chain[0].putOI, 600000);
+  assert.equal(chain[0].callChange, 25);
+  assert.equal(chain[0].callDelta, 0.55);
+});
+
+test('appLogger redacts secrets and generates correlation IDs', () => {
+  const cid = createCorrelationId('test');
+  assert.ok(cid.startsWith('test_'));
+  const sanitized = sanitizeLogPayload({
+    instrument: 'NIFTY 50',
+    access_token: 'secret-token-value',
+    authorization: 'Bearer xyz',
+    nested: { gemini_api_key: 'AIza-secret', status: 'ok' },
+  });
+  assert.equal(sanitized.instrument, 'NIFTY 50');
+  assert.equal(sanitized.access_token, '[redacted]');
+  assert.equal(sanitized.authorization, '[redacted]');
+  assert.equal(sanitized.nested.gemini_api_key, '[redacted]');
+  assert.equal(sanitized.nested.status, 'ok');
 });

@@ -26,10 +26,52 @@ export function corsHeaders(request?: Request) {
   };
 }
 
+const EDGE_SECRET_KEYS = new Set([
+  "authorization",
+  "access_token",
+  "refresh_token",
+  "api_key",
+  "apikey",
+  "secret",
+  "password",
+  "token",
+  "client_secret",
+  "upstox_access_token_ciphertext",
+]);
+
+function redactEdgePayload(value: unknown, depth = 0): unknown {
+  if (depth > 4) return "[truncated]";
+  if (Array.isArray(value)) return value.slice(0, 20).map((item) => redactEdgePayload(item, depth + 1));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .slice(0, 40)
+        .map(([k, v]) => [k, EDGE_SECRET_KEYS.has(k.toLowerCase()) ? "[redacted]" : redactEdgePayload(v, depth + 1)]),
+    );
+  }
+  return value;
+}
+
+export function getCorrelationId(request?: Request) {
+  return request?.headers.get("x-correlation-id") || crypto.randomUUID();
+}
+
+export function logEdgeEvent(level: "info" | "warn" | "error", event: string, details: Record<string, unknown> = {}) {
+  const payload = JSON.stringify({ ts: new Date().toISOString(), level, event, ...(redactEdgePayload(details) as Record<string, unknown>) });
+  if (level === "error") console.error(payload);
+  else if (level === "warn") console.warn(payload);
+  else console.info(payload);
+}
+
 export function json(body: unknown, status = 200, request?: Request) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(request), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      ...corsHeaders(request),
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Correlation-Id": getCorrelationId(request),
+    },
   });
 }
 

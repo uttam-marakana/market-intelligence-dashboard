@@ -31,4 +31,5 @@ jobs:
         run: node scripts/validate-production-env.mjs
       - run: npm test
       - run: npm run build
+      - run: npm run audit:security
       - run: test -f dist/index.html
