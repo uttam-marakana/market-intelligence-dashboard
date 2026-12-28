@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 function getAllowedOrigins() {
   return (Deno.env.get("APP_ALLOWED_ORIGIN") || "")
     .split(",")
-    .map((value) => value.trim())
+    .map((value: string) => value.trim())
     .filter(Boolean);
 }
 
