@@ -26,7 +26,12 @@ function compact(value) { const n = Number(value); if (!Number.isFinite(n)) retu
 function pct(value) { const n = Number(value); return Number.isFinite(n) ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—'; }
 function dateKey() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
 function formatTime(value, daily = false) { const d = new Date(value); if (Number.isNaN(d.getTime())) return String(value); return daily ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); }
-function candleRows(candles = [], daily = false) { return candles.map((c) => ({ time: c[0], label: formatTime(c[0], daily), open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]), value: Number(c[4]), volume: Number(c[5] || 0), oi: Number(c[6] || 0) })).filter((c) => Number.isFinite(c.value)); }
+function candleRows(candles = [], daily = false) {
+  return candles
+    .map((c) => ({ time: c[0], label: formatTime(c[0], daily), open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]), value: Number(c[4]), volume: Number(c[5] || 0), oi: Number(c[6] || 0) }))
+    .filter((c) => Number.isFinite(c.value))
+    .sort((a, b) => new Date(a.time) - new Date(b.time));
+}
 function normalizeRow(row) {
   const call = row?.call || row?.call_options || {}; const put = row?.put || row?.put_options || {};
   const cm = call?.market_data || call?.marketData || {}; const pm = put?.market_data || put?.marketData || {};

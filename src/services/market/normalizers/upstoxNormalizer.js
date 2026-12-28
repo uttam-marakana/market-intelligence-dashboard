@@ -1,15 +1,17 @@
 export function normalizeLtpResponse(payload, instrumentMap = {}) {
   const data = payload?.data || {};
   return Object.entries(data).map(([key, quote]) => {
+    const normalizedKey = String(quote?.instrument_token || key).replace(":", "|");
+    const mapped = instrumentMap[normalizedKey] || instrumentMap[key];
     const ltp = Number(quote?.last_price ?? 0);
     const previousClose = Number(quote?.cp ?? 0);
     const changePercent = previousClose ? ((ltp - previousClose) / previousClose) * 100 : 0;
     return {
-      instrumentKey: key,
-      symbol: instrumentMap[key]?.symbol || quote?.instrument_token || key,
-      name: instrumentMap[key]?.name || instrumentMap[key]?.symbol || key,
-      exchange: instrumentMap[key]?.exchange || key.split("|")[0] || "",
-      providerSymbol: quote?.instrument_token || key,
+      instrumentKey: normalizedKey,
+      symbol: mapped?.symbol || quote?.instrument_token || normalizedKey,
+      name: mapped?.name || mapped?.symbol || normalizedKey,
+      exchange: mapped?.exchange || normalizedKey.split("|")[0] || "",
+      providerSymbol: quote?.instrument_token || normalizedKey,
       ltp,
       previousClose,
       volume: Number(quote?.volume ?? 0),
