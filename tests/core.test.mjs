@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { normalizeLtpResponse, normalizeOhlcResponse, normalizeOptionChainResponse } from '../src/services/market/normalizers/upstoxNormalizer.js';
-import { runBacktest } from '../src/services/backtest/backtestEngine.js';
+import { runBacktest, runBacktestSweep, exportBacktestTradesCsv } from '../src/services/backtest/backtestEngine.js';
 import { calculateStrategyPayoff } from '../src/services/intelligence/derivativesPayoff.js';
-import { calculatePortfolioMetrics, calculatePortfolioScenarios } from '../src/services/portfolio/portfolioEngine.js';
+import { calculatePortfolioMetrics, calculatePortfolioScenarios, calculatePortfolioGreeks } from '../src/services/portfolio/portfolioEngine.js';
 import { buildCopilotContext } from '../src/services/copilot/copilotContext.js';
 import { calculatePositionSize, validateTradePlan, scoreTradeQuality } from '../src/services/risk/riskEngine.js';
 import { createCorrelationId, sanitizeLogPayload } from '../src/services/observability/appLogger.js';
@@ -256,4 +256,39 @@ test('alertEngine resolves symbol, PCR objects, cooldowns, and batch deduplicati
     { price: 25300 },
   );
   assert.equal(cross.triggered, true);
+});
+
+test('backtestSweep ranks strategy/RR combinations and exports CSV', () => {
+  const candles = makeCandles(90, 1);
+  const sweep = runBacktestSweep({
+    candles,
+    initialCapital: 20000,
+    riskPerTrade: 1000,
+    strategies: ['trend', 'pullback'],
+    rrValues: [1.5, 2.5],
+    lotSize: 65,
+  });
+  assert.equal(sweep.results.length, 4);
+  assert.ok(sweep.best);
+  assert.ok(sweep.results[0].netPnl >= sweep.results[3].netPnl);
+
+  const run = runBacktest({ candles, initialCapital: 20000, riskPerTrade: 1000, strategy: 'trend', rr: 2, lotSize: 65 });
+  const csv = exportBacktestTradesCsv(run.trades);
+  const lines = csv.split('\n');
+  assert.ok(lines[0].startsWith('side,entryDate,exitDate'));
+  assert.equal(lines.length, run.trades.length + 1);
+});
+
+test('portfolioEngine aggregates net Greeks across LONG and SHORT positions', () => {
+  const greeks = calculatePortfolioGreeks([
+    { quantity: 65, averagePrice: 180, side: 'LONG', greeks: { delta: 0.55, gamma: 0.01, theta: -12, vega: 8 } },
+    { quantity: 65, averagePrice: 90, side: 'SHORT', greeks: { delta: 0.30, gamma: 0.01, theta: -10, vega: 6 } },
+    { quantity: 10, averagePrice: 500, side: 'LONG' },
+  ]);
+  assert.equal(greeks.coveredPositions, 2);
+  assert.equal(greeks.totalPositions, 3);
+  assert.equal(greeks.delta, 16.25);
+  assert.equal(greeks.gamma, 0);
+  assert.equal(greeks.theta, -130);
+  assert.equal(greeks.vega, 130);
 });

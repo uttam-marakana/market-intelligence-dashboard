@@ -100,3 +100,34 @@ export function runBacktest({
     config: { initialCapital, riskPerTrade, riskPercent, rr, strategy, quantityMode, lotSize: contractLot, instrument, slippageBps, brokeragePerOrder },
   };
 }
+
+export function runBacktestSweep({ candles, strategies = ['trend', 'pullback', 'ema8_mtf'], rrValues = [1.5, 2, 2.5], ...baseConfig } = {}) {
+  const results = [];
+  for (const strategy of strategies) {
+    for (const rr of rrValues) {
+      const run = runBacktest({ ...baseConfig, candles, strategy, rr });
+      results.push({
+        strategy,
+        rr,
+        totalTrades: run.metrics.totalTrades,
+        winRate: run.metrics.winRate,
+        netPnl: run.metrics.netPnl,
+        profitFactor: run.metrics.profitFactor,
+        maxDrawdownPct: run.metrics.maxDrawdownPct,
+        totalCharges: run.metrics.totalCharges,
+      });
+    }
+  }
+  results.sort((a, b) => (b.netPnl ?? 0) - (a.netPnl ?? 0));
+  return { best: results[0] || null, results };
+}
+
+export function exportBacktestTradesCsv(trades = []) {
+  const headers = ['side', 'entryDate', 'exitDate', 'entry', 'exit', 'qty', 'grossPnl', 'charges', 'pnl', 'outcome'];
+  const escape = (v) => {
+    const s = String(v ?? '');
+    return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  };
+  const rows = trades.map((t) => headers.map((h) => escape(t[h])).join(','));
+  return [headers.join(','), ...rows].join('\n');
+}
