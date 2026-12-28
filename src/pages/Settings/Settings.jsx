@@ -41,7 +41,7 @@ export default function Settings() {
       ...current,
       defaultInstrument: remote.default_instrument ?? current.defaultInstrument,
       defaultTimeframe: remote.default_timeframe ?? current.defaultTimeframe,
-      defaultAnalysisMode: remote.default_analysis_mode ?? current.defaultAnalysisMode,
+      defaultAnalysisMode: String(remote.default_analysis_mode ?? current.defaultAnalysisMode).toLowerCase(),
       marketAlerts: remote.market_alerts ?? current.marketAlerts,
       alertSound: remote.alert_sound ?? current.alertSound,
       journalReminders: remote.journal_reminders ?? current.journalReminders,
@@ -131,7 +131,7 @@ export default function Settings() {
           reduced_motion: theme.reducedMotion,
           default_instrument: s.defaultInstrument,
           default_timeframe: s.defaultTimeframe,
-          default_analysis_mode: s.defaultAnalysisMode,
+          default_analysis_mode: String(s.defaultAnalysisMode || "full").toLowerCase(),
           market_alerts: s.marketAlerts,
           alert_sound: s.alertSound,
           journal_reminders: s.journalReminders,
@@ -262,10 +262,10 @@ export default function Settings() {
                   </select>
                 </SettingRow>
                 <SettingRow label="Analysis mode">
-                  <select value={s.defaultAnalysisMode} onChange={(e) => updateSetting("defaultAnalysisMode", e.target.value)}>
-                    <option>Quick</option>
-                    <option>Technical</option>
-                    <option>Full</option>
+                  <select value={String(s.defaultAnalysisMode || "full").toLowerCase()} onChange={(e) => updateSetting("defaultAnalysisMode", e.target.value)}>
+                    <option value="quick">Quick</option>
+                    <option value="technical">Technical</option>
+                    <option value="full">Full</option>
                   </select>
                 </SettingRow>
               </GlassCard>
