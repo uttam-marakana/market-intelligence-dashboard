@@ -131,7 +131,10 @@ export default function Markets() {
       {mode === "live" && !realtime.snapshot && activeError && (
         <GlassCard className="market-data-error">
           <WifiOff size={16} />
-          <div><b>Live market data is unavailable.</b><span>{activeError.message || String(activeError)}</span></div>
+          <div>
+            <b>{/not connected/i.test(activeError.message || "") ? "Showing demo market view." : "Live market data is unavailable."}</b>
+            <span>{activeError.message || String(activeError)}</span>
+          </div>
           <button type="button" className="secondary" onClick={() => startUpstoxOAuth()}><Link2 size={14} /> Connect / reconnect Upstox</button>
         </GlassCard>
       )}

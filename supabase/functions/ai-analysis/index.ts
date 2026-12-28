@@ -177,14 +177,57 @@ async function callGeminiOnce(
   return { analysis, usage: payload?.usageMetadata || null };
 }
 
+async function fetchWebNewsContext(question: string, signal: AbortSignal) {
+  const q = String(question || "").trim();
+  if (!q) return [];
+  try {
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} India stock market`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const onAbort = () => controller.abort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const res = await fetch(rssUrl, { signal: controller.signal });
+      if (!res.ok) return [];
+      const xml = await res.text();
+      const items: Array<{ title: string; link: string; pubDate: string }> = [];
+      const matches = xml.matchAll(/<item>([\s\S]*?)<\/item>/g);
+      for (const m of matches) {
+        const block = m[1];
+        const title = (block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/)?.[1] || block.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "").trim();
+        const link = (block.match(/<link>([\s\S]*?)<\/link>/)?.[1] || "").trim();
+        const pubDate = (block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || "").trim();
+        if (title) items.push({ title, link, pubDate });
+        if (items.length >= 6) break;
+      }
+      return items;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    }
+  } catch {
+    return [];
+  }
+}
+
 async function callGemini(apiKey: string, model: string, context: any, maxOutputTokens: number, signal: AbortSignal) {
   try {
     return await callGeminiOnce(apiKey, model, context, maxOutputTokens, signal, true);
   } catch (err: any) {
     // Google Search grounding is not available on Gemini Free Tier (returns 429/403/400).
-    // Retry without grounding before failing over.
+    // Retry without grounding, enriching context with live Google News RSS headlines when available.
     if (err?.status && [400, 403, 429].includes(err.status)) {
-      return await callGeminiOnce(apiKey, model, context, maxOutputTokens, signal, false);
+      const newsItems = await fetchWebNewsContext(context?.question || "", signal);
+      const enrichedContext = newsItems.length ? { ...context, liveWebNews: newsItems } : context;
+      const result = await callGeminiOnce(apiKey, model, enrichedContext, maxOutputTokens, signal, false);
+      if (newsItems.length && Array.isArray(result.analysis?.evidence)) {
+        const rssEvidence = newsItems.slice(0, 3).map((item) => ({
+          title: item.title,
+          description: item.pubDate ? `${item.pubDate}${item.link ? ` · ${item.link}` : ""}` : item.link,
+        }));
+        result.analysis.evidence = [...result.analysis.evidence, ...rssEvidence];
+      }
+      return result;
     }
     throw err;
   }
