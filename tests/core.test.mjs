@@ -8,6 +8,7 @@ import { calculatePortfolioMetrics, calculatePortfolioScenarios } from '../src/s
 import { buildCopilotContext } from '../src/services/copilot/copilotContext.js';
 import { calculatePositionSize, validateTradePlan, scoreTradeQuality } from '../src/services/risk/riskEngine.js';
 import { createCorrelationId, sanitizeLogPayload } from '../src/services/observability/appLogger.js';
+import { buildAlertContext, evaluateAlert, evaluateAlertsBatch, isAlertInCooldown } from '../src/services/alerts/alertEngine.js';
 
 function makeCandles(days, barsPerDay = 1) {
   const out = [];
@@ -218,4 +219,41 @@ test('appLogger redacts secrets and generates correlation IDs', () => {
   assert.equal(sanitized.authorization, '[redacted]');
   assert.equal(sanitized.nested.gemini_api_key, '[redacted]');
   assert.equal(sanitized.nested.status, 'ok');
+});
+
+test('alertEngine resolves symbol, PCR objects, cooldowns, and batch deduplication', () => {
+  const snapshot = {
+    instruments: [
+      { symbol: 'NIFTY 50', ltp: 25400, changePercent: 0.8 },
+      { symbol: 'BANKNIFTY', ltp: 63200, changePercent: 1.1 },
+    ],
+  };
+  const intelligence = { advancedOptions: { pcr: { oiPCR: 1.35 }, atmIv: 14.5 } };
+  const ctx = buildAlertContext({ snapshot, intelligence, symbol: 'BANKNIFTY' });
+  assert.equal(ctx.price, 63200);
+  assert.equal(ctx.options.pcr, 1.35);
+
+  const alerts = [
+    { id: 'a1', name: 'BankNifty Breakout', symbol: 'BANKNIFTY', status: 'active', condition: 'above', threshold: 63000, cooldown_seconds: 60 },
+    { id: 'a2', name: 'High PCR', symbol: 'NIFTY 50', status: 'active', condition: 'pcr_above', threshold: 1.2 },
+    { id: 'a3', name: 'Cooldown Alert', symbol: 'NIFTY 50', status: 'active', condition: 'above', threshold: 25000, cooldown_seconds: 300, last_triggered_at: new Date(1000000 - 30000).toISOString() },
+  ];
+  assert.equal(isAlertInCooldown(alerts[2], 1000000), true);
+
+  const seen = new Set();
+  const first = evaluateAlertsBatch(alerts, { snapshot, intelligence, seenDedupeKeys: seen, now: 1000000 });
+  assert.equal(first.triggered.length, 2);
+  assert.equal(first.triggered[0].alert.id, 'a1');
+  assert.equal(first.triggered[1].alert.id, 'a2');
+
+  // Same minute bucket should deduplicate
+  const second = evaluateAlertsBatch(alerts, { snapshot, intelligence, previousById: first.nextPrevious, seenDedupeKeys: seen, now: 1005000 });
+  assert.equal(second.triggered.length, 0);
+
+  const cross = evaluateAlert(
+    { id: 'a4', status: 'active', condition: 'crosses_above', threshold: 25350 },
+    { price: 25400 },
+    { price: 25300 },
+  );
+  assert.equal(cross.triggered, true);
 });

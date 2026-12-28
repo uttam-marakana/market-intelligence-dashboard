@@ -70,16 +70,23 @@ export function buildAlertMessage(alert, result, context = {}) {
   return `${name}: ${result.condition.replaceAll('_', ' ')} ${result.threshold ?? ''} (observed ${Number(result.value).toFixed(2)}).`;
 }
 
-export function buildAlertContext({ snapshot, intelligence } = {}) {
-  const first = snapshot?.instruments?.[0] || snapshot?.market || {};
+export function buildAlertContext({ snapshot, intelligence, symbol } = {}) {
+  const instruments = Array.isArray(snapshot?.instruments) ? snapshot.instruments : [];
+  const target = symbol ? String(symbol).trim().toUpperCase() : '';
+  const matched = target
+    ? instruments.find((item) => [item?.symbol, item?.name, item?.instrumentKey].some((v) => String(v || '').toUpperCase() === target))
+    : null;
+  const first = matched || instruments[0] || snapshot?.market || {};
   const advanced = intelligence?.advancedOptions || {};
+  const rawPcr = advanced?.pcr?.oiPCR ?? advanced?.pcr ?? intelligence?.options?.pcr?.oiPCR ?? intelligence?.options?.pcr;
   return {
+    symbol: first.symbol || symbol || null,
     price: numeric(first.ltp ?? first.close ?? snapshot?.spotPrice),
     changePercent: numeric(first.changePercent ?? snapshot?.changePercent),
     oiChangePercent: numeric(advanced?.oiChangePercent),
     options: {
-      pcr: numeric(intelligence?.advancedOptions?.pcr ?? intelligence?.options?.pcr),
-      atmIv: numeric(intelligence?.advancedOptions?.atmIv),
+      pcr: numeric(rawPcr),
+      atmIv: numeric(advanced?.atmIv),
     },
     regime: intelligence?.structure?.regime,
     regimeScore: numeric(intelligence?.structure?.score),
@@ -92,4 +99,30 @@ export function buildAlertContext({ snapshot, intelligence } = {}) {
 
 export function dedupeKey(alertId, result, bucket = Math.floor(Date.now() / 60000)) {
   return [alertId, result.condition, result.value, bucket].join(':');
+}
+
+export function evaluateAlertsBatch(alerts = [], { snapshot, intelligence, previousById = {}, seenDedupeKeys = new Set(), now = Date.now() } = {}) {
+  const triggered = [];
+  const nextPrevious = { ...previousById };
+  const bucket = Math.floor(now / 60000);
+
+  for (const alert of alerts) {
+    if (isAlertInCooldown(alert, now)) continue;
+    const context = buildAlertContext({ snapshot, intelligence, symbol: alert.symbol || alert.instrument });
+    const result = evaluateAlert(alert, context, previousById[alert.id] || {});
+    nextPrevious[alert.id] = context;
+    if (!result.triggered) continue;
+    const key = dedupeKey(alert.id, result, bucket);
+    if (seenDedupeKeys.has(key)) continue;
+    seenDedupeKeys.add(key);
+    triggered.push({
+      alert,
+      result,
+      context,
+      dedupeKey: key,
+      message: buildAlertMessage(alert, result, context),
+    });
+  }
+
+  return { triggered, nextPrevious };
 }

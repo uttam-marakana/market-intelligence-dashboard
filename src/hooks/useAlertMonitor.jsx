@@ -4,7 +4,7 @@ import { useUserSettings } from './useUserSettings';
 import { useMarketData } from './useMarketData';
 import { useRealtimeMarketData } from './useRealtimeMarketData';
 import { MARKET_POLL_INTERVAL_MS } from '../services/market/config/marketConfig';
-import { buildAlertContext, buildAlertMessage, evaluateAlert, isAlertInCooldown } from '../services/alerts/alertEngine';
+import { evaluateAlertsBatch } from '../services/alerts/alertEngine';
 import * as repository from '../services/supabase/repositories/alertRepository';
 import { addLocalNotification } from '../services/alerts/notificationService';
 
@@ -15,6 +15,7 @@ export function useAlertMonitor({ enabled = true } = {}) {
   const instrumentKeys = (import.meta.env.VITE_MARKET_INSTRUMENT_KEYS || '').split(',').map((v) => v.trim()).filter(Boolean);
   const realtime = useRealtimeMarketData({ instrumentKeys, intervalMs: MARKET_POLL_INTERVAL_MS });
   const previous = useRef({});
+  const seenDedupeKeys = useRef(new Set());
   const running = useRef(false);
   const [lastRunAt, setLastRunAt] = useState(null);
   const [lastTriggered, setLastTriggered] = useState([]);
@@ -25,18 +26,19 @@ export function useAlertMonitor({ enabled = true } = {}) {
     running.current = true;
     try {
       const source = realtime.snapshot || snapshot;
-      const context = buildAlertContext({ snapshot: source });
+      const { triggered: matches, nextPrevious } = evaluateAlertsBatch(alertsResource.alerts, {
+        snapshot: source,
+        previousById: previous.current,
+        seenDedupeKeys: seenDedupeKeys.current,
+      });
+      previous.current = nextPrevious;
       const triggered = [];
-      for (const alert of alertsResource.alerts) {
-        if (isAlertInCooldown(alert)) continue;
-        const result = evaluateAlert(alert, context, previous.current[alert.id] || {});
-        if (!result.triggered) { previous.current[alert.id] = context; continue; }
-        const message = buildAlertMessage(alert, result, context);
+      for (const item of matches) {
+        const { alert, result, message } = item;
         const event = await repository.createEvent(alert.id, { observedValue: result.value, message, metadata: { condition: result.condition, threshold: result.threshold, source: 'alert-engine' } }, alertsResource.userId);
         await repository.update(alert.id, { status: 'active', lastTriggeredAt: event.triggered_at }, alertsResource.userId);
         addLocalNotification({ id: event.id, alertId: alert.id, title: alert.name, message, severity: alert.metadata?.severity || 'info', eventId: event.id });
         triggered.push({ ...event, alertName: alert.name, message });
-        previous.current[alert.id] = context;
       }
       setLastTriggered(triggered);
       setLastRunAt(new Date().toISOString());
