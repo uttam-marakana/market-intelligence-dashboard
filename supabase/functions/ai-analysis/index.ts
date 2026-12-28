@@ -146,13 +146,21 @@ Deno.serve(async (req) => {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25000);
+    let lastError: unknown = null;
     try {
       if (geminiKey) {
-        const result = await callGemini(geminiKey, geminiModel, context, maxOutputTokens, controller.signal);
-        return jsonResponse(req, { analysis: result.analysis, meta: { provider: "gemini", model: geminiModel, usage: result.usage, latencyMs: Date.now() - started } });
+        try {
+          const result = await callGemini(geminiKey, geminiModel, context, maxOutputTokens, controller.signal);
+          return jsonResponse(req, { analysis: result.analysis, meta: { provider: "gemini", model: geminiModel, usage: result.usage, latencyMs: Date.now() - started } });
+        } catch (err) {
+          lastError = err;
+        }
       }
-      const result = await callOpenAI(openaiKey!, openaiModel, context, maxOutputTokens, controller.signal);
-      return jsonResponse(req, { analysis: result.analysis, meta: { provider: "openai", model: openaiModel, usage: result.usage, latencyMs: Date.now() - started } });
+      if (openaiKey) {
+        const result = await callOpenAI(openaiKey, openaiModel, context, maxOutputTokens, controller.signal);
+        return jsonResponse(req, { analysis: result.analysis, meta: { provider: "openai", model: openaiModel, usage: result.usage, failoverFrom: geminiKey ? "gemini" : null, latencyMs: Date.now() - started } });
+      }
+      throw lastError || new Error("AI request failed");
     } catch (error) {
       return jsonResponse(req, {
         analysis: fallback(context),
