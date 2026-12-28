@@ -35,9 +35,12 @@ const expiryCache = new Map();
 
 function underlyingSearchSpec(instrumentKey) {
   const key = String(instrumentKey || '');
-  if (key.includes('SENSEX')) return { query: 'SENSEX', exchanges: 'BSE', segments: 'BSE_FO', weeklyDay: 2 };
-  if (key.includes('Nifty Bank')) return { query: 'BANKNIFTY', exchanges: 'NSE', segments: 'NSE_FO', weeklyDay: 3 };
-  return { query: 'NIFTY', exchanges: 'NSE', segments: 'NSE_FO', weeklyDay: 4 };
+  // Per SEBI / NSE / BSE circulars effective Sep 1, 2025:
+  // - NSE (NIFTY weekly & monthly, BANKNIFTY monthly-only) expires on Tuesday (2).
+  // - BSE (SENSEX weekly & monthly) expires on Thursday (4).
+  if (key.includes('SENSEX')) return { query: 'SENSEX', exchanges: 'BSE', segments: 'BSE_FO', weeklyDay: 4, monthlyOnly: false };
+  if (key.includes('Nifty Bank')) return { query: 'BANKNIFTY', exchanges: 'NSE', segments: 'NSE_FO', weeklyDay: 2, monthlyOnly: true };
+  return { query: 'NIFTY', exchanges: 'NSE', segments: 'NSE_FO', weeklyDay: 2, monthlyOnly: false };
 }
 
 function formatIstDate(date) {
@@ -53,18 +56,27 @@ function toIsoDate(value) {
   return Number.isFinite(parsed) ? formatIstDate(new Date(parsed)) : '';
 }
 
-function fallbackWeeklyExpiry(keyword, weeklyDay) {
+function fallbackWeeklyExpiry(keyword, weeklyDay, monthlyOnly = false) {
+  const effectiveKeyword = monthlyOnly && ['current_week', 'next_week', 'far_week'].includes(keyword)
+    ? 'current_month'
+    : keyword;
   const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   const delta = (weeklyDay - now.getDay() + 7) % 7;
   const base = new Date(now);
   base.setDate(now.getDate() + delta);
-  if (keyword === 'next_week') base.setDate(base.getDate() + 7);
-  else if (keyword === 'far_week') base.setDate(base.getDate() + 14);
-  else if (keyword === 'current_month' || keyword === 'next_month') {
-    const monthOffset = keyword === 'next_month' ? 2 : 1;
+  if (effectiveKeyword === 'next_week') base.setDate(base.getDate() + 7);
+  else if (effectiveKeyword === 'far_week') base.setDate(base.getDate() + 14);
+  else if (effectiveKeyword === 'current_month' || effectiveKeyword === 'next_month') {
+    const monthOffset = effectiveKeyword === 'next_month' ? 2 : 1;
     const lastDay = new Date(now.getFullYear(), now.getMonth() + monthOffset, 0);
     const back = (lastDay.getDay() - weeklyDay + 7) % 7;
     lastDay.setDate(lastDay.getDate() - back);
+    if (lastDay < now && effectiveKeyword === 'current_month') {
+      const nextLastDay = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+      const nextBack = (nextLastDay.getDay() - weeklyDay + 7) % 7;
+      nextLastDay.setDate(nextLastDay.getDate() - nextBack);
+      return formatIstDate(nextLastDay);
+    }
     return formatIstDate(lastDay);
   }
   return formatIstDate(base);
@@ -76,13 +88,16 @@ async function resolveExpiryDate(instrumentKey, expiryDate) {
   const cacheKey = `${instrumentKey}::${raw}`;
   if (expiryCache.has(cacheKey)) return expiryCache.get(cacheKey);
   const spec = underlyingSearchSpec(instrumentKey);
+  const effectiveExpiry = spec.monthlyOnly && ['current_week', 'next_week', 'far_week'].includes(raw)
+    ? 'current_month'
+    : raw;
   try {
     const contracts = await searchInstruments({
       query: spec.query,
       exchanges: spec.exchanges,
       segments: spec.segments,
       instrument_types: 'CE',
-      expiry: raw,
+      expiry: effectiveExpiry,
       records: 5,
     });
     const resolved = toIsoDate(contracts?.[0]?.expiry);
@@ -93,7 +108,7 @@ async function resolveExpiryDate(instrumentKey, expiryDate) {
   } catch {
     // Fall back to deterministic IST expiry calculation below.
   }
-  const fallback = fallbackWeeklyExpiry(raw, spec.weeklyDay);
+  const fallback = fallbackWeeklyExpiry(raw, spec.weeklyDay, spec.monthlyOnly);
   expiryCache.set(cacheKey, fallback);
   return fallback;
 }
