@@ -9,6 +9,7 @@ import ChartIndicatorBar from './ChartIndicatorBar';
 import { detectChartPatterns, enrichChartData } from '../../services/intelligence/chartPatterns';
 import { getBroker, placeBrokerOrder } from '../../services/broker';
 import { brokerConfig } from '../../services/broker/brokerConfig';
+import { optionChain as demoOptionChain, segmentChart as demoSegmentChart } from '../../data/mock/marketData';
 import '../../styles/components/instrument-detail.css';
 
 const TIMEFRAMES = [
@@ -29,6 +30,38 @@ function toDateKey(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
   const get = (type) => parts.find((p) => p.type === type)?.value;
   return `${get('year')}-${get('month')}-${get('day')}`;
+}
+function buildDemoContracts(item, marketType, baseSpot, lotSize) {
+  const sym = String(item?.symbol || 'NIFTY').replace(/\s+/g, '');
+  const spot = Number(baseSpot || item?.value || 24212);
+  const step = spot > 40000 ? 100 : spot > 10000 ? 50 : 10;
+  const atm = Math.round(spot / step) * step;
+  if (marketType === 'FUTURES') {
+    return [
+      { instrument_key: `SIM_FUT|${sym}_CUR`, trading_symbol: `${sym} CUR FUT (SIM)`, instrument_type: 'FUT', lot_size: lotSize, ltp: Number((spot * 1.0025).toFixed(2)), expiry: 'current_month' },
+      { instrument_key: `SIM_FUT|${sym}_NXT`, trading_symbol: `${sym} NXT FUT (SIM)`, instrument_type: 'FUT', lot_size: lotSize, ltp: Number((spot * 1.006).toFixed(2)), expiry: 'next_month' },
+    ];
+  }
+  const out = [];
+  demoOptionChain.slice(0, 7).forEach((row, idx) => {
+    const offset = (idx - 3) * step;
+    const strike = atm + offset;
+    const ceLtp = Math.max(15, Number((row.callPremium || 140) * (spot > 40000 ? 1.5 : spot < 5000 ? 0.25 : 1)).toFixed(2));
+    const peLtp = Math.max(15, Number((row.putPremium || 135) * (spot > 40000 ? 1.5 : spot < 5000 ? 0.25 : 1)).toFixed(2));
+    out.push({ instrument_key: `SIM_OPT|${sym}_${strike}_CE`, trading_symbol: `${sym} ${strike} CE (SIM)`, instrument_type: 'CE', strike_price: strike, lot_size: lotSize, ltp: ceLtp, expiry: 'current_week' });
+    out.push({ instrument_key: `SIM_OPT|${sym}_${strike}_PE`, trading_symbol: `${sym} ${strike} PE (SIM)`, instrument_type: 'PE', strike_price: strike, lot_size: lotSize, ltp: peLtp, expiry: 'current_week' });
+  });
+  return out;
+}
+function buildDemoCandles(targetPrice) {
+  const base = demoSegmentChart[demoSegmentChart.length - 1]?.value || 24212;
+  const scale = targetPrice > 0 ? targetPrice / base : 1;
+  const now = Date.now();
+  return demoSegmentChart.map((p, idx) => {
+    const close = Number((p.value * scale).toFixed(2));
+    const open = Number(((idx ? demoSegmentChart[idx - 1].value : p.value - 6) * scale).toFixed(2));
+    return [new Date(now - (demoSegmentChart.length - idx) * 15 * 60000).toISOString(), open, Math.max(open, close) * 1.002, Math.min(open, close) * 0.998, close, 100000 + idx * 15000];
+  });
 }
 function normalizeCandles(candles = []) {
   return (Array.isArray(candles) ? candles : []).map((row) => {
@@ -78,7 +111,33 @@ export default function InstrumentDetail({ item, onClose }) {
   const baseSpot = Number(item.value || last?.close || 0); const livePrice = Number(liveQuote?.ltp || (marketType === 'SPOT' ? baseSpot : derivativePrice?.ltp || 0)); const marketClock = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(nowTick)); const clockPart = (type) => Number(marketClock.find((p) => p.type === type)?.value || 0); const marketSeconds = clockPart('hour') * 3600 + clockPart('minute') * 60 + clockPart('second'); const marketOpenSeconds = 9 * 3600 + 15 * 60; const candleIntervalSeconds = selectedTf.unit === 'hours' ? selectedTf.interval * 3600 : selectedTf.unit === 'days' ? 24 * 3600 : selectedTf.interval * 60; const elapsedFromOpen = marketSeconds - marketOpenSeconds; const candleRemaining = elapsedFromOpen < 0 ? marketOpenSeconds - marketSeconds : candleIntervalSeconds - ((elapsedFromOpen % candleIntervalSeconds + candleIntervalSeconds) % candleIntervalSeconds); const countdownSeconds = Math.ceil(candleRemaining); const countdown = `${String(Math.floor(countdownSeconds / 60)).padStart(2,'0')}:${String(countdownSeconds % 60).padStart(2,'0')}`; const liveCandleRows = useMemo(() => { if (!livePrice || !chartRows.length) return chartRows; const previous = chartRows[chartRows.length - 1]; const point = { ...previous, timestamp: new Date().toISOString(), time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), open: previous.close, high: Math.max(previous.high, livePrice), low: Math.min(previous.low, livePrice), close: livePrice, volume: liveQuote?.volume || previous.volume, oi: liveQuote?.oi || previous.oi }; return [...chartRows.slice(0, -1), point]; }, [chartRows, livePrice, liveQuote]); const totalQty = lotBased ? Math.max(1, Math.floor(Number(quantity) || 1)) * activeSpec.lotSize : Math.max(1, Math.floor(Number(quantity) || 1));
   const optionRows = useMemo(() => { const filtered = contracts.filter((c) => c.instrument_type === optionSide); return filtered.sort((a,b) => Math.abs(Number(a.strike_price)-baseSpot)-Math.abs(Number(b.strike_price)-baseSpot)).slice(0, 12); }, [contracts, optionSide, baseSpot]);
 
-  async function loadChart() { const key = marketType === 'SPOT' ? baseInstrumentKey : selectedContractKey; if (!key) { setError(marketType === 'SPOT' ? 'No Upstox instrument key is mapped to this instrument.' : 'Select a futures/options contract first.'); return; } setLoading(true); setError(''); try { const data = selectedTf.intraday ? await getIntradayCandles({ instrumentKey: key, unit: selectedTf.unit, interval: selectedTf.interval }) : await getHistoricalCandles({ instrumentKey: key, unit: selectedTf.unit, interval: selectedTf.interval, toDate: toDateKey() }); setRows(normalizeCandles(data)); } catch (e) { setError(e?.message || 'Unable to load market chart.'); } finally { setLoading(false); } }
+  async function loadChart() {
+    const key = marketType === 'SPOT' ? baseInstrumentKey : selectedContractKey;
+    if (!key) {
+      setError(marketType === 'SPOT' ? 'No Upstox instrument key is mapped to this instrument.' : 'Select a futures/options contract first.');
+      return;
+    }
+    if (String(key).startsWith('SIM_')) {
+      setError('');
+      setRows(normalizeCandles(buildDemoCandles(Number(selectedContract?.ltp || baseSpot))));
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const data = selectedTf.intraday
+        ? await getIntradayCandles({ instrumentKey: key, unit: selectedTf.unit, interval: selectedTf.interval })
+        : await getHistoricalCandles({ instrumentKey: key, unit: selectedTf.unit, interval: selectedTf.interval, toDate: toDateKey() });
+      const normalized = normalizeCandles(data);
+      setRows(normalized.length ? normalized : normalizeCandles(buildDemoCandles(baseSpot)));
+    } catch {
+      setRows(normalizeCandles(buildDemoCandles(Number(selectedContract?.ltp || baseSpot))));
+      setError('');
+    } finally {
+      setLoading(false);
+    }
+  }
   async function loadContracts() {
     setContractLoading(true);
     setContractError('');
@@ -88,26 +147,55 @@ export default function InstrumentDetail({ item, onClose }) {
     try {
       if (marketType === 'OPTIONS') {
         const data = await getOptionContracts({ instrumentKey: baseInstrumentKey, expiryDate: expiry });
-        setContracts(data);
-        const first = data.filter((c) => c.instrument_type === optionSide).sort((a,b) => Math.abs(Number(a.strike_price)-baseSpot)-Math.abs(Number(b.strike_price)-baseSpot))[0];
-        if (first) selectContract(first);
+        if (Array.isArray(data) && data.length) {
+          setContracts(data);
+          const first = data.filter((c) => c.instrument_type === optionSide).sort((a,b) => Math.abs(Number(a.strike_price)-baseSpot)-Math.abs(Number(b.strike_price)-baseSpot))[0];
+          if (first) selectContract(first);
+          return;
+        }
       } else if (marketType === 'FUTURES') {
         const query = String(item.symbol || '').replace(/\s+/g, ' ').trim().split(' ')[0] || 'NIFTY';
         const data = await searchFutures({ query });
-        const sorted = data.slice().sort((a,b) => Number(a.expiry || 0) - Number(b.expiry || 0));
-        setContracts(sorted);
-        if (sorted[0]) selectContract(sorted[0]);
+        if (Array.isArray(data) && data.length) {
+          const sorted = data.slice().sort((a,b) => Number(a.expiry || 0) - Number(b.expiry || 0));
+          setContracts(sorted);
+          if (sorted[0]) selectContract(sorted[0]);
+          return;
+        }
       } else {
         setContracts([]);
+        return;
       }
-    } catch (e) {
-      setContracts([]);
-      setContractError(e?.message || 'Unable to load derivative contracts.');
+      throw new Error('No live contracts returned');
+    } catch {
+      const sim = buildDemoContracts(item, marketType, baseSpot, spotSpec.lotSize);
+      setContracts(sim);
+      const first = marketType === 'OPTIONS' ? (sim.find((c) => c.instrument_type === optionSide) || sim[0]) : sim[0];
+      if (first) {
+        setSelectedContract(first);
+        setSelectedContractKey(first.instrument_key);
+        setDerivativePrice({ ltp: first.ltp });
+      }
+      setContractError('Simulator demo contracts active (Upstox not required for paper trading).');
     } finally {
       setContractLoading(false);
     }
   }
-  async function selectContract(contract) { setSelectedContract(contract); setSelectedContractKey(contract.instrument_key); setDerivativePrice(null); try { const quote = await getDerivativeQuote(contract.instrument_key); setDerivativePrice(quote); } catch (e) { setContractError(e?.message || 'Unable to load contract quote.'); } }
+  async function selectContract(contract) {
+    setSelectedContract(contract);
+    setSelectedContractKey(contract.instrument_key);
+    if (String(contract.instrument_key || '').startsWith('SIM_')) {
+      setDerivativePrice({ ltp: contract.ltp });
+      return;
+    }
+    setDerivativePrice(null);
+    try {
+      const quote = await getDerivativeQuote(contract.instrument_key);
+      setDerivativePrice(quote);
+    } catch {
+      setDerivativePrice(contract.ltp ? { ltp: contract.ltp } : null);
+    }
+  }
   useEffect(() => { loadChart(); }, [baseInstrumentKey, timeframe, selectedContractKey]);
   useEffect(() => { loadContracts(); }, [marketType, expiry, optionSide, baseInstrumentKey]);
   useEffect(() => { let active = true; if (brokerConfig.mode === 'paper') getBroker().getAccount().then((account) => { if (active) setPaperCash(Number(account?.availableCash ?? 20000)); }).catch(() => {}); return () => { active = false; }; }, []);

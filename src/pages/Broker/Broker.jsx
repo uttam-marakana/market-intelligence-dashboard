@@ -26,8 +26,9 @@ export default function Broker() {
       const res = await getUpstoxConnection();
       setUpstoxConn(res?.connection || null);
       setUpstoxError('');
-    } catch (e) {
-      setUpstoxError(e?.message || 'Unable to check Upstox connection.');
+    } catch {
+      setUpstoxConn(null);
+      setUpstoxError('');
     }
   }, [status.provider]);
 
@@ -67,8 +68,8 @@ export default function Broker() {
     <div className="broker-grid">
       <section className="glass-card broker-card">
         <div className="broker-card-head"><div><span className="broker-label">UPSTOX DATA CONNECTION</span><h3>{upstoxConnected ? 'Upstox Connected' : (upstoxConn?.status === 'authorizing' ? 'Authorizing (Incomplete)' : 'Upstox Not Connected')}</h3></div><button className="broker-refresh" onClick={handleRefresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin' : ''}/>Refresh</button>{status.provider === 'upstox' && <>{upstoxConnected ? <button className="broker-refresh" onClick={async () => { await disconnectUpstox(); await loadUpstoxStatus(); }}>Disconnect Upstox</button> : <button className="broker-primary" onClick={() => startUpstoxOAuth()}>Connect Upstox</button>}</>}</div>
-        <div className="broker-status-row"><CheckCircle2 size={17}/><span>{upstoxConnected ? `upstox · ${upstoxConn?.account_id || 'connected'}` : `${connection?.provider || status.provider} · ${connection?.mode || status.mode} (market data requires Upstox OAuth)`}</span></div>
-        <p>{upstoxConnected && upstoxConn?.last_synced_at ? `Upstox synced ${new Date(upstoxConn.last_synced_at).toLocaleString('en-IN')}.` : 'Click Connect Upstox to authorize live market data and option-chain feeds.'}</p>{upstoxError && <div className="broker-error">{upstoxError}</div>}{upstoxConnected && <button className="broker-refresh" onClick={async()=>{setTokenRequestStatus('Requesting Upstox approval…');try{const r=await requestUpstoxAccessToken();setTokenRequestStatus(`Approval requested. ${r?.data?.notifier_url?'Notifier configured.':''}`)}catch(e){setTokenRequestStatus(e?.message||'Unable to request token.')}}}>Request fresh token</button>}{tokenRequestStatus && <div className="broker-result">{tokenRequestStatus}</div>}
+        <div className="broker-status-row"><CheckCircle2 size={17}/><span>{upstoxConnected ? `upstox · ${upstoxConn?.account_id || 'connected'}` : `Simulator / Paper Account active · Upstox optional`}</span></div>
+        <p>{upstoxConnected && upstoxConn?.last_synced_at ? `Upstox synced ${new Date(upstoxConn.last_synced_at).toLocaleString('en-IN')}.` : 'You can use Paper Trading, Options, Backtest, Alerts, and Copilot with any account—no Upstox login required. Connect Upstox only if you want live Upstox feeds.'}</p>{upstoxError && <div className="broker-error">{upstoxError}</div>}{upstoxConnected && <button className="broker-refresh" onClick={async()=>{setTokenRequestStatus('Requesting Upstox approval…');try{const r=await requestUpstoxAccessToken();setTokenRequestStatus(`Approval requested. ${r?.data?.notifier_url?'Notifier configured.':''}`)}catch(e){setTokenRequestStatus(e?.message||'Unable to request token.')}}}>Request fresh token</button>}{tokenRequestStatus && <div className="broker-result">{tokenRequestStatus}</div>}
       </section>
       <section className="glass-card broker-card">
         <span className="broker-label">EXECUTION SAFETY</span><h3>{status.mode === BROKER_MODES.PAPER ? 'Paper trading' : status.mode === BROKER_MODES.LIVE ? 'Live mode' : 'Demo mode'}</h3>
