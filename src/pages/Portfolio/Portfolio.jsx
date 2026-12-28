@@ -3,12 +3,13 @@ import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import PortfolioPositionTable from '../../components/portfolio/PortfolioPositionTable';
 import { usePortfolio } from '../../hooks/usePortfolio';
-import { calculatePortfolioScenarios } from '../../services/portfolio/portfolioEngine';
+import { calculatePortfolioGreeks, calculatePortfolioScenarios } from '../../services/portfolio/portfolioEngine';
 import '../../styles/components/portfolio.css';
 
 export default function Portfolio() {
   const { positions, metrics, loading, error } = usePortfolio({ capital: 20000 });
   const scenarios = calculatePortfolioScenarios(positions);
+  const greeks = calculatePortfolioGreeks(positions);
 
   return (
     <main>
@@ -44,6 +45,28 @@ export default function Portfolio() {
             ))}
           </div>
           <p style={{ marginTop: 8 }}>{loading ? 'Loading…' : error ? 'Repository error' : `${positions.length} persisted position${positions.length === 1 ? '' : 's'} · simulated linear shock.`}</p>
+        </div>
+        <div className="glass-card portfolio-risk-card">
+          <span>Net portfolio Greeks</span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 8 }}>
+            <div>
+              <small style={{ color: 'var(--muted)', display: 'block', fontSize: 10 }}>Delta</small>
+              <strong style={{ fontSize: 13 }}>{greeks.delta}</strong>
+            </div>
+            <div>
+              <small style={{ color: 'var(--muted)', display: 'block', fontSize: 10 }}>Gamma</small>
+              <strong style={{ fontSize: 13 }}>{greeks.gamma}</strong>
+            </div>
+            <div>
+              <small style={{ color: 'var(--muted)', display: 'block', fontSize: 10 }}>Theta</small>
+              <strong className={greeks.theta >= 0 ? 'positive' : 'negative'} style={{ fontSize: 13 }}>{greeks.theta}</strong>
+            </div>
+            <div>
+              <small style={{ color: 'var(--muted)', display: 'block', fontSize: 10 }}>Vega</small>
+              <strong style={{ fontSize: 13 }}>{greeks.vega}</strong>
+            </div>
+          </div>
+          <p style={{ marginTop: 8 }}>{greeks.coveredPositions ? `Aggregated across ${greeks.coveredPositions} of ${greeks.totalPositions} positions with Greeks.` : 'No option Greeks metadata attached to current positions.'}</p>
         </div>
       </div>
       <PortfolioPositionTable positions={positions} />

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, Play, ShieldCheck, TrendingDown, TrendingUp } from 'lucide-react';
+import { Activity, Download, Layers, Play, ShieldCheck, TrendingDown, TrendingUp } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import GlassCard from '../../components/ui/glass/GlassCard';
 import { useBacktest } from '../../hooks/useBacktest';
+import { exportBacktestTradesCsv, runBacktestSweep } from '../../services/backtest/backtestEngine';
 import { STRATEGIES } from '../../services/backtest/strategy';
 import { INDEX_INSTRUMENTS } from '../../services/tradingContractSpecs';
 import { list as listInstruments } from '../../services/supabase/repositories/instrumentRepository';
@@ -33,6 +34,7 @@ export default function Backtest() {
   const [expiredLoading, setExpiredLoading] = useState(false);
   const [expiredError, setExpiredError] = useState('');
   const { loading, error, result, runBacktest } = useBacktest();
+  const [sweep, setSweep] = useState(null);
   useEffect(() => {
     let active = true;
     if (config.dataMode !== 'expired-upstox' || !config.instrumentKey) { setExpiredExpiries([]); setExpiredContracts([]); return undefined; }
@@ -61,8 +63,31 @@ export default function Backtest() {
   const instruments = useMemo(() => [...indexOptions, ...stocks], [stocks]);
   const selected = instruments.find((item) => item.symbol === config.instrument) || indexOptions[0];
   const setInstrument = (symbol) => { const item = instruments.find((x) => x.symbol === symbol); setConfig((c) => ({ ...c, instrument: symbol, instrumentType: item?.type || 'equity', instrumentId: item?.instrumentId || null, instrumentKey: item?.instrumentKey || null })); };
-  const submit = (e) => { e?.preventDefault(); runBacktest({ ...config, days:Number(config.days), initialCapital:Number(config.initialCapital), riskPerTrade:Number(config.riskPerTrade), rr:Number(config.rr), slippageBps:Number(config.slippageBps||0), brokeragePerOrder:Number(config.brokeragePerOrder||0), lotSize:Number(selected?.lotSize)||1 }); };
-  return <main><PageHeader eyebrow="STRATEGY VALIDATION" title="Backtest Lab" description="Replay a strategy against deterministic demo candles or connected Upstox historical candles for a selected index or stock." actions={<button className="primary" onClick={submit} disabled={loading}><Play size={14}/>{loading?'Running…':'Run backtest'}</button>}/>
+  const submit = (e) => { e?.preventDefault(); setSweep(null); runBacktest({ ...config, days:Number(config.days), initialCapital:Number(config.initialCapital), riskPerTrade:Number(config.riskPerTrade), rr:Number(config.rr), slippageBps:Number(config.slippageBps||0), brokeragePerOrder:Number(config.brokeragePerOrder||0), lotSize:Number(selected?.lotSize)||1 }); };
+  const handleSweep = () => {
+    if (!result?.candles?.length) return;
+    setSweep(runBacktestSweep({
+      candles: result.candles,
+      initialCapital: Number(config.initialCapital),
+      riskPerTrade: Number(config.riskPerTrade),
+      slippageBps: Number(config.slippageBps || 0),
+      brokeragePerOrder: Number(config.brokeragePerOrder || 0),
+      lotSize: Number(selected?.lotSize) || 1,
+      instrument: config.instrument,
+    }));
+  };
+  const handleExportCsv = () => {
+    if (!result?.trades?.length) return;
+    const csv = exportBacktestTradesCsv(result.trades);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${String(config.instrument || 'backtest').toLowerCase().replace(/\s+/g, '-')}-${config.strategy}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return <main><PageHeader eyebrow="STRATEGY VALIDATION" title="Backtest Lab" description="Replay a strategy against deterministic demo candles or connected Upstox historical candles for a selected index or stock." actions={<>{result?.candles?.length > 0 && <button type="button" className="secondary" onClick={handleSweep}><Layers size={14}/> Parameter sweep</button>}{result?.trades?.length > 0 && <button type="button" className="secondary" onClick={handleExportCsv}><Download size={14}/> Export CSV</button>}<button className="primary" onClick={submit} disabled={loading}><Play size={14}/>{loading?'Running…':'Run backtest'}</button></>}/>
     <div className="backtest-layout"><GlassCard className="backtest-config"><span className="card-label">BACKTEST CONFIGURATION</span><form onSubmit={submit}>
       <label>Instrument<select value={config.instrument} onChange={(e)=>setInstrument(e.target.value)}><optgroup label="Indices">{indexOptions.map((x)=><option key={x.symbol} value={x.symbol}>{x.symbol} · {x.lotSize}/lot</option>)}</optgroup><optgroup label="Stocks">{stocks.map((x)=><option key={x.symbol} value={x.symbol}>{x.symbol} · free quantity</option>)}</optgroup></select></label>
       <label>Data source<select value={config.dataMode} onChange={(e)=>setConfig({...config,dataMode:e.target.value,expiredInstrumentKey:''})}><option value="demo">Demo deterministic history</option><option value="upstox">Upstox active historical candles</option><option value="expired-upstox">Upstox expired-contract history</option></select></label>
@@ -80,6 +105,7 @@ export default function Backtest() {
     <section className="backtest-results">{!result&&!error&&<GlassCard className="backtest-empty"><ShieldCheck size={26}/><h3>Validate before you trust</h3><p>Select an index or stock, choose the history source and strategy, then run the replay. For an index, contract sizing uses the configured lot size; stocks use free quantity.</p></GlassCard>}{error&&<GlassCard className="backtest-error"><strong>Backtest failed</strong><p>{error}</p></GlassCard>}{result&&<>
       <div className="analytics-kpi-grid"><StatCard icon={TrendingUp} label="WIN RATE" value={`${result.metrics.winRate.toFixed(1)}%`} positive/><StatCard icon={Activity} label="NET P&L" value={`₹${result.metrics.netPnl.toLocaleString('en-IN',{maximumFractionDigits:0})}`} positive={result.metrics.netPnl>=0} negative={result.metrics.netPnl<0}/><StatCard icon={ShieldCheck} label="EXPECTANCY" value={`₹${result.metrics.expectancy.toFixed(0)}`}/><StatCard icon={TrendingDown} label="MAX DRAWDOWN" value={`${result.metrics.maxDrawdown.toFixed(2)}%`} negative/><StatCard icon={Activity} label="PROFIT FACTOR" value={result.metrics.profitFactor.toFixed(2)}/><StatCard icon={Activity} label="AVERAGE R" value={`${result.metrics.averageR.toFixed(2)}R`}/></div>
       {result.equityCurve?.length > 1 && <GlassCard className="backtest-table"><div className="backtest-table-head"><div><span className="card-label">EQUITY CURVE (NET AFTER COSTS)</span><h3>Modeled charges: ₹{Number(result.metrics.totalCharges||0).toLocaleString('en-IN')}</h3></div><span className="muted">Slippage {result.config.slippageBps ?? 2} bps · ₹{result.config.brokeragePerOrder ?? 20}/order</span></div><div style={{width:'100%',height:190}}><ResponsiveContainer width="100%" height="100%"><AreaChart data={result.equityCurve} margin={{top:8,right:12,left:0,bottom:0}}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" minTickGap={40} tick={{fill:'var(--muted)',fontSize:10}}/><YAxis domain={['auto','auto']} tick={{fill:'var(--muted)',fontSize:10}} width={56}/><Tooltip formatter={(v)=>[`₹${Number(v).toLocaleString('en-IN')}`,'Equity']} contentStyle={{background:'var(--surface-strong)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text)',fontSize:12}}/><Area dataKey="equity" type="monotone" stroke="var(--accent)" fill="var(--accent-soft)" strokeWidth={2} isAnimationActive={false}/></AreaChart></ResponsiveContainer></div></GlassCard>}
+      {sweep?.results?.length > 0 && <GlassCard className="backtest-table"><div className="backtest-table-head"><div><span className="card-label">PARAMETER SWEEP MATRIX</span><h3>Best: {STRATEGIES[sweep.best.strategy]?.label || sweep.best.strategy} · {sweep.best.rr}R</h3></div><span className="muted">Ranked by Net P&amp;L across {sweep.results.length} runs</span></div><div className="table-scroll"><table><thead><tr><th>Strategy</th><th>R:R</th><th>Trades</th><th>Win Rate</th><th>Net P&amp;L</th><th>Profit Factor</th><th>Charges</th></tr></thead><tbody>{sweep.results.map((row)=><tr key={`${row.strategy}-${row.rr}`}><td>{STRATEGIES[row.strategy]?.label || row.strategy}</td><td>{row.rr}R</td><td>{row.totalTrades}</td><td>{row.winRate.toFixed(1)}%</td><td className={row.netPnl>=0?'positive':'negative'}>₹{row.netPnl.toFixed(0)}</td><td>{row.profitFactor.toFixed(2)}</td><td>₹{Number(row.totalCharges||0).toFixed(0)}</td></tr>)}</tbody></table></div></GlassCard>}
       <GlassCard className="backtest-table"><div className="backtest-table-head"><div><span className="card-label">TRADE REPLAY · {result.config.instrument}</span><h3>{result.metrics.totalTrades} simulated trades</h3></div><span className="muted">{STRATEGIES[config.strategy].description}</span></div><div className="table-scroll"><table><thead><tr><th>Entry</th><th>Side</th><th>Exit</th><th>Qty</th><th>Lots</th><th>P&L</th><th>R</th><th>Reason</th></tr></thead><tbody>{result.trades.slice(-25).reverse().map((t,i)=><tr key={`${t.entryDate}-${i}`}><td>{t.entryDate}</td><td className={t.side==='long'?'positive':'negative'}>{t.side.toUpperCase()}</td><td>{t.exitDate}</td><td>{t.qty}</td><td>{t.lotSize>1?t.lots:'—'}</td><td className={t.pnl>=0?'positive':'negative'}>₹{t.pnl.toFixed(0)}</td><td>{t.rMultiple.toFixed(2)}R</td><td>{t.reason}</td></tr>)}</tbody></table></div></GlassCard>
     </>}</section></div></main>;
 }
