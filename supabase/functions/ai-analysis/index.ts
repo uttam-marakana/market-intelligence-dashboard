@@ -102,8 +102,7 @@ async function callGemini(apiKey: string, model: string, context: any, maxOutput
       tools: [{ google_search: {} }],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: Math.max(1500, maxOutputTokens),
-        thinkingConfig: { thinkingBudget: 0 },
+        maxOutputTokens: Math.max(2048, maxOutputTokens),
       },
     }),
   });
@@ -197,7 +196,7 @@ Deno.serve(async (req) => {
     }
 
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+    const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
     const openaiKey = Deno.env.get("OPENAI_API_KEY");
     const openaiModel = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
 
