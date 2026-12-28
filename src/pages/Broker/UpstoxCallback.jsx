@@ -11,7 +11,15 @@ export default function UpstoxCallback() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
-    if (!code || !state) { setMessage("Upstox did not return a valid authorization response."); return undefined; }
+    const oauthError = params.get("error_description") || params.get("error");
+    if (!code || !state) {
+      setMessage(
+        oauthError
+          ? `Upstox authorization failed: ${oauthError}`
+          : "No authorization code/state was found in the URL. Start the connection from the Broker page."
+      );
+      return undefined;
+    }
     completeUpstoxOAuth({ code, state })
       .then(() => {
         if (!active) return;
@@ -33,5 +41,18 @@ export default function UpstoxCallback() {
       });
     return () => { active = false; };
   }, [navigate]);
-  return <main><PageHeader eyebrow="BROKER AUTHORIZATION" title="Upstox callback" description={message} /></main>;
+  return (
+    <main>
+      <PageHeader
+        eyebrow="BROKER AUTHORIZATION"
+        title="Upstox callback"
+        description={message}
+        actions={
+          <button type="button" className="secondary" onClick={() => navigate("/broker")}>
+            Back to Broker
+          </button>
+        }
+      />
+    </main>
+  );
 }
