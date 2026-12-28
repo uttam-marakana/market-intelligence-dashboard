@@ -1,11 +1,6 @@
-const UPSTOX_BASE_URL = "https://api.upstox.com";
+import { corsHeaders, json, requireUser } from "../_shared/upstox.ts";
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
-  });
-}
+const UPSTOX_BASE_URL = "https://api.upstox.com";
 
 async function upstox(path: string, query: Record<string, string>) {
   const token = Deno.env.get("UPSTOX_ACCESS_TOKEN");
@@ -23,15 +18,20 @@ async function upstox(path: string, query: Record<string, string>) {
 }
 
 Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders(request) });
+  }
   try {
-    if (request.method !== "POST") return json({ error: "POST required" }, 405);
+    await requireUser(request);
+    if (request.method !== "POST") return json({ error: "POST required" }, 405, request);
     const body = await request.json();
     const instrumentKeys = Array.isArray(body?.instrumentKeys) ? body.instrumentKeys.filter(Boolean) : [];
-    if (!instrumentKeys.length) return json({ error: "instrumentKeys is required" }, 400);
+    if (!instrumentKeys.length) return json({ error: "instrumentKeys is required" }, 400, request);
 
     const payload = await upstox("/v3/market-quote/ltp", { instrument_key: instrumentKeys.join(",") });
-    return json({ receivedAt: new Date().toISOString(), source: "upstox", data: payload?.data || {} });
+    return json({ receivedAt: new Date().toISOString(), source: "upstox", data: payload?.data || {} }, 200, request);
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "Unknown stream error" }, 500);
+    const status = (error as { status?: number })?.status || 500;
+    return json({ error: error instanceof Error ? error.message : "Unknown stream error" }, status, request);
   }
 });

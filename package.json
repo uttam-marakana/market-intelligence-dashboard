@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "test": "node --test tests/core.test.mjs",
     "audit:security": "node scripts/security-audit.mjs",
+    "smoke:check": "node scripts/smoke-check.mjs",
     "preflight:production": "node scripts/validate-production-env.mjs",
-    "build:production": "npm run preflight:production && npm test && npm run build && npm run audit:security"
+    "build:production": "npm run preflight:production && npm test && npm run build && npm run audit:security && npm run smoke:check"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
