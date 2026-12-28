@@ -1,4 +1,5 @@
 export const OVERLAY_OPTIONS = [
+  { key: 'patterns', label: 'TV Patterns', color: '#22c55e' },
   { key: 'ema8', label: '8 EMA', color: '#f0b90b' },
   { key: 'ema20', label: '20 EMA', color: '#a78bfa' },
   { key: 'sma20', label: '20 SMA', color: '#38bdf8' },

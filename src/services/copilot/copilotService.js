@@ -24,6 +24,7 @@ function localAnswer({ question, instrument = 'NIFTY 50', spot = null, intellige
   let responseEvidence = evidence;
   let invalidation = scenario.invalidation || 'A decisive break outside the identified range should trigger a reassessment.';
   let missingInformation = [];
+  if (intelligence?.stale) missingInformation.push('fresh live quote (snapshot is stale)');
   let bias = ['bullish', 'bearish', 'neutral'].includes(scenario.bias) ? scenario.bias : 'insufficient_evidence';
 
   if (intent === 'price') {

@@ -16,11 +16,11 @@ import ChartIndicatorBar, { OVERLAY_OPTIONS } from './ChartIndicatorBar';
 import { detectChartPatterns, enrichChartData } from '../../services/intelligence/chartPatterns';
 
 export default function PriceChart({ data = [], area = false }) {
-  const [overlays, setOverlays] = useState(['ema8', 'ema20']);
+  const [overlays, setOverlays] = useState(['patterns', 'ema8', 'ema20']);
   const [subpanel, setSubpanel] = useState('');
 
-  const enriched = useMemo(() => enrichChartData(data), [data]);
   const analysis = useMemo(() => detectChartPatterns(data), [data]);
+  const enriched = useMemo(() => enrichChartData(data, analysis), [data, analysis]);
 
   const toggleOverlay = (key) =>
     setOverlays((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -65,9 +65,15 @@ export default function PriceChart({ data = [], area = false }) {
             )}
             {area && <Area dataKey="value" type="monotone" stroke="none" fill="var(--accent-soft)" isAnimationActive={false} />}
             <Line dataKey="value" name="Price" type="monotone" stroke="var(--accent)" strokeWidth={2} dot={false} isAnimationActive={false} />
-            {OVERLAY_OPTIONS.filter((o) => overlays.includes(o.key) && o.key !== 'bb').map((o) => (
+            {OVERLAY_OPTIONS.filter((o) => overlays.includes(o.key) && o.key !== 'bb' && o.key !== 'patterns').map((o) => (
               <Line key={o.key} dataKey={o.key} name={o.label} type="monotone" stroke={o.color} strokeWidth={1.4} dot={false} isAnimationActive={false} />
             ))}
+            {overlays.includes('patterns') && (
+              <>
+                <Line dataKey="tvUpper" name="Resistance Trend" type="linear" stroke="#f59e0b" strokeDasharray="5 3" strokeWidth={1.6} dot={false} connectNulls={false} isAnimationActive={false} />
+                <Line dataKey="tvLower" name="Support Trend" type="linear" stroke="#10b981" strokeDasharray="5 3" strokeWidth={1.6} dot={false} connectNulls={false} isAnimationActive={false} />
+              </>
+            )}
             {overlays.includes('bb') && (
               <>
                 <Line dataKey="bbUpper" name="BB Upper" type="monotone" stroke="#64748b" strokeDasharray="3 3" strokeWidth={1.2} dot={false} isAnimationActive={false} />
