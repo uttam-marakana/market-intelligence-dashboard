@@ -77,14 +77,19 @@ async function callGemini(apiKey: string, model: string, context: any, maxOutput
       contents: [{ role: "user", parts: [{ text: JSON.stringify(context) }] }],
       generationConfig: {
         temperature: 0.1,
-        maxOutputTokens,
+        maxOutputTokens: Math.max(1500, maxOutputTokens),
         responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 0 },
       },
     }),
   });
-  if (!response.ok) throw new Error(`Gemini provider returned ${response.status}`);
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => "");
+    throw new Error(`Gemini ${response.status}: ${errBody.slice(0, 160)}`);
+  }
   const payload = await response.json();
-  const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  const text = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
   if (!text) throw new Error("Gemini returned an empty response");
   return { analysis: JSON.parse(text), usage: payload?.usageMetadata || null };
 }
@@ -105,7 +110,10 @@ async function callOpenAI(apiKey: string, model: string, context: any, maxOutput
       ],
     }),
   });
-  if (!response.ok) throw new Error(`OpenAI provider returned ${response.status}`);
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => "");
+    throw new Error(`OpenAI ${response.status}: ${errBody.slice(0, 160)}`);
+  }
   const payload = await response.json();
   const content = payload?.choices?.[0]?.message?.content;
   if (!content) throw new Error("OpenAI returned an empty response");

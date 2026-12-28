@@ -19,5 +19,5 @@ export async function generateMarketAnalysis({ context, intelligence, analysisId
     const fallback = buildDeterministicFallback({ intelligence });
     return { ...fallback, meta: { provider: 'fallback', fallbackReason: error.message, latencyMs: Date.now() - started } };
   }
-  return { ...normalizeAIResponse(data?.analysis), meta: { provider: data?.meta?.provider || 'ai', model: data?.meta?.model, usage: data?.meta?.usage, latencyMs: Date.now() - started } };
+  return { ...normalizeAIResponse(data?.analysis), meta: { provider: data?.meta?.provider || 'ai', model: data?.meta?.model, fallbackReason: data?.meta?.fallbackReason || null, usage: data?.meta?.usage, latencyMs: Date.now() - started } };
 }
