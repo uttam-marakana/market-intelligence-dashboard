@@ -67,48 +67,76 @@ function parseModelJson(rawText: string) {
   return JSON.parse(slice);
 }
 
-function fallback(context: any) {
+function formatProviderError(prefix: string, status: number, errBody: string) {
+  let detail = errBody;
+  try {
+    const parsed = JSON.parse(errBody);
+    detail = parsed?.error?.message || parsed?.message || errBody;
+  } catch {
+    // keep raw text
+  }
+  const clean = String(detail || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return `${prefix} ${status}${clean ? `: ${clean}` : ""}`;
+}
+
+function fallback(context: any, reason?: string) {
   const source = context?.market?.intelligence || {};
   const scenario = context?.scenario || source?.scenario || {};
   const options = context?.options || source?.advancedOptions || source?.options || {};
+  const pcr = options?.pcr?.oiPCR ?? options?.pcr ?? "—";
   const bias = ["bullish", "bearish", "neutral"].includes(scenario.bias) ? scenario.bias : "insufficient_evidence";
   const confidence = Math.max(0, Math.min(100, Number(scenario.confidence) || 0));
+  const riskNote = reason
+    ? "External AI providers are temporarily unavailable (quota/rate limit); showing deterministic quantitative fallback."
+    : "Fallback analysis; external AI provider is not configured.";
   return {
     bias,
     confidence,
     thesis:
       scenario.thesis ||
-      `Quantitative engine reports a ${scenario.bias || "neutral"} scenario with confidence ${confidence}% and PCR ${options?.pcr?.oiPCR ?? options?.pcr ?? "—"}.`,
+      `Quantitative engine reports a ${scenario.bias || "neutral"} scenario with confidence ${confidence}% and PCR ${pcr}.`,
     evidence: context?.evidence || source?.evidence || [],
     bull_case: { condition: "Strength above resistance with supporting quantitative evidence." },
     bear_case: { condition: "Loss of support with weakening quantitative evidence." },
     neutral_case: { condition: "Price remains range-bound between identified levels." },
-    risks: ["Fallback analysis; external AI provider is not configured."],
+    risks: [riskNote],
     invalidation: { condition: scenario.invalidation || "", reason: "Invalidate when the quantitative thesis condition fails." },
     missingInformation: [],
     trade_plan_ready: confidence >= 70 && !["neutral", "insufficient_evidence"].includes(bias),
   };
 }
 
-async function callGemini(apiKey: string, model: string, context: any, maxOutputTokens: number, signal: AbortSignal) {
+async function callGeminiOnce(
+  apiKey: string,
+  model: string,
+  context: any,
+  maxOutputTokens: number,
+  signal: AbortSignal,
+  useGrounding: boolean,
+) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const body: Record<string, unknown> = {
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [{ role: "user", parts: [{ text: JSON.stringify(context) }] }],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: Math.max(2048, maxOutputTokens),
+    },
+  };
+  if (useGrounding) {
+    body.tools = [{ google_search: {} }];
+  }
   const response = await fetch(url, {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: JSON.stringify(context) }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: Math.max(2048, maxOutputTokens),
-      },
-    }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     const errBody = await response.text().catch(() => "");
-    throw new Error(`Gemini ${response.status}: ${errBody.slice(0, 160)}`);
+    const err = new Error(formatProviderError("Gemini", response.status, errBody)) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
   const payload = await response.json();
   const candidate = payload?.candidates?.[0];
@@ -127,7 +155,7 @@ async function callGemini(apiKey: string, model: string, context: any, maxOutput
       bull_case: { condition: "Monitor breakout above key resistance with volume confirmation." },
       bear_case: { condition: "Monitor breakdown below key support." },
       neutral_case: { condition: "Range-bound consolidation until a catalyst emerges." },
-      risks: ["Web-grounded conversational response."],
+      risks: [useGrounding ? "Web-grounded conversational response." : "Conversational response."],
       invalidation: { condition: "Reassess if market structure shifts.", reason: "New market catalyst." },
       missingInformation: [],
       trade_plan_ready: false,
@@ -149,6 +177,19 @@ async function callGemini(apiKey: string, model: string, context: any, maxOutput
   return { analysis, usage: payload?.usageMetadata || null };
 }
 
+async function callGemini(apiKey: string, model: string, context: any, maxOutputTokens: number, signal: AbortSignal) {
+  try {
+    return await callGeminiOnce(apiKey, model, context, maxOutputTokens, signal, true);
+  } catch (err: any) {
+    // Google Search grounding is not available on Gemini Free Tier (returns 429/403/400).
+    // Retry without grounding before failing over.
+    if (err?.status && [400, 403, 429].includes(err.status)) {
+      return await callGeminiOnce(apiKey, model, context, maxOutputTokens, signal, false);
+    }
+    throw err;
+  }
+}
+
 async function callOpenAI(apiKey: string, model: string, context: any, maxOutputTokens: number, signal: AbortSignal) {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -167,7 +208,7 @@ async function callOpenAI(apiKey: string, model: string, context: any, maxOutput
   });
   if (!response.ok) {
     const errBody = await response.text().catch(() => "");
-    throw new Error(`OpenAI ${response.status}: ${errBody.slice(0, 160)}`);
+    throw new Error(formatProviderError("OpenAI", response.status, errBody));
   }
   const payload = await response.json();
   const content = payload?.choices?.[0]?.message?.content;
@@ -197,6 +238,7 @@ Deno.serve(async (req) => {
 
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+    const geminiFallbackModel = Deno.env.get("GEMINI_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
     const openaiKey = Deno.env.get("OPENAI_API_KEY");
     const openaiModel = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
 
@@ -212,11 +254,14 @@ Deno.serve(async (req) => {
     const errors: string[] = [];
     try {
       if (geminiKey) {
-        try {
-          const result = await callGemini(geminiKey, geminiModel, context, maxOutputTokens, controller.signal);
-          return jsonResponse(req, { analysis: result.analysis, meta: { provider: "gemini", model: geminiModel, usage: result.usage, latencyMs: Date.now() - started } });
-        } catch (err) {
-          errors.push(err instanceof Error ? err.message : "Gemini failed");
+        const geminiModels = [geminiModel, ...(geminiFallbackModel && geminiFallbackModel !== geminiModel ? [geminiFallbackModel] : [])];
+        for (const model of geminiModels) {
+          try {
+            const result = await callGemini(geminiKey, model, context, maxOutputTokens, controller.signal);
+            return jsonResponse(req, { analysis: result.analysis, meta: { provider: "gemini", model, usage: result.usage, latencyMs: Date.now() - started } });
+          } catch (err) {
+            errors.push(err instanceof Error ? err.message : "Gemini failed");
+          }
         }
       }
       if (openaiKey) {
@@ -229,12 +274,13 @@ Deno.serve(async (req) => {
       }
       throw new Error(errors.join(" | ") || "AI request failed");
     } catch (error) {
+      const fallbackReason = error instanceof Error ? error.message : "AI request failed";
       return jsonResponse(req, {
-        analysis: fallback(context),
+        analysis: fallback(context, fallbackReason),
         meta: {
           provider: "fallback",
           model: geminiKey ? geminiModel : openaiModel,
-          fallbackReason: error instanceof Error ? error.message : "AI request failed",
+          fallbackReason,
           latencyMs: Date.now() - started,
         },
       });

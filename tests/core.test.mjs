@@ -101,3 +101,20 @@ test('copilotContext enforces freshness, missing inputs, and risk guardrails', (
   assert.ok(ctx.freshness.missingInputs.includes('options'));
   assert.ok(ctx.guardrails.some((g) => g.includes('Never override deterministic risk-engine')));
 });
+
+test('copilotContext stays valid JSON under MAX_CHARS when history is large', () => {
+  const longHistory = Array.from({ length: 15 }, (_, i) => ({
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    content: 'x'.repeat(2000),
+  }));
+  const serialized = buildCopilotContext({
+    question: 'IPO list',
+    spot: 24212.35,
+    history: longHistory,
+    intelligence: { scenario: { bias: 'bullish', confidence: 72 } },
+  });
+  assert.ok(serialized.length <= 14000, `Expected <= 14000 chars, got ${serialized.length}`);
+  const parsed = JSON.parse(serialized);
+  assert.equal(parsed.question, 'IPO list');
+  assert.equal(parsed.scenario.confidence, 72);
+});

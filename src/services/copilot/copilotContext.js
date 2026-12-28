@@ -36,14 +36,14 @@ export function buildCopilotContext({
     conversation: safeHistory,
     scenario: compact(source.scenario),
     structure: compact(source.structure),
-    evidence: compact(source.evidence),
+    evidence: compact(Array.isArray(source.evidence) ? source.evidence.slice(0, 8) : source.evidence),
     freshness: {
       generatedAt: new Date().toISOString(),
       source: source.source || 'application-context',
       stale: Boolean(source.stale),
       missingInputs,
     },
-    market: { instrument, resolvedInstrument, spot: Number(spot) || null, marketCards: compact(marketCards), intelligence: compact(intelligence) },
+    market: { instrument, resolvedInstrument, spot: Number(spot) || null, marketCards: compact(marketCards) },
     options: compact(options),
     tradePlan: compact(tradePlan),
     portfolio: compact(portfolio),
@@ -58,5 +58,19 @@ export function buildCopilotContext({
       'Do not place or execute trades.',
     ],
   };
-  return JSON.stringify(payload).slice(0, MAX_CHARS);
+
+  let serialized = JSON.stringify(payload);
+  while (serialized.length > MAX_CHARS && payload.conversation.length > 0) {
+    payload.conversation = payload.conversation.slice(1);
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > MAX_CHARS && payload.market.marketCards) {
+    payload.market.marketCards = [];
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > MAX_CHARS && payload.options) {
+    payload.options = { pcr: payload.options?.pcr ?? null, maxPain: payload.options?.maxPain ?? null };
+    serialized = JSON.stringify(payload);
+  }
+  return serialized;
 }

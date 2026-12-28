@@ -81,6 +81,13 @@ export async function askCopilot(args) {
   if (!supabase || intent === 'price') return localAnswer({ ...args, intelligence });
   try {
     const result = await generateMarketAnalysis({ context, intelligence });
+    if (result?.meta?.provider === 'fallback') {
+      const local = localAnswer({ ...args, intelligence });
+      return {
+        ...local,
+        meta: { ...local.meta, ...result.meta, provider: 'fallback', copilot: true, intent },
+      };
+    }
     return { ...result, meta: { ...(result.meta || {}), copilot: true, intent } };
   } catch (error) {
     console.warn('Copilot AI service unavailable; using deterministic fallback.', error);
